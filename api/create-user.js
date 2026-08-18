@@ -88,9 +88,9 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: createUserError.message });
     }
 
+    // Prepare profile payload WITHOUT 'email' since some schemas don't include that column
     const profilePayload = {
       id: createdUser.user.id,
-      email: emailToUse,
       nama,
       role,
       username: role === 'wali' ? null : username,
@@ -108,18 +108,10 @@ export default async function handler(req, res) {
 
     if (profileError) {
       const message = String(profileError.message || profileError.error || 'Gagal menyimpan profil user.');
-      if (message.includes('aktif') || message.includes('column') || message.includes('does not exist')) {
-        const fallbackResult = await supabase.from('users').upsert([
-          {
-            id: createdUser.user.id,
-            email,
-            nama,
-            role,
-            username: role === 'wali' ? null : username,
-            nomor_wa: role === 'wali' ? nomorWa : null,
-          },
-        ], { onConflict: 'id' });
-
+      // If failure mentions missing column or schema issues, try a minimal fallback without optional fields
+      if (message.toLowerCase().includes('column') || message.toLowerCase().includes('does not exist')) {
+        const minimalPayload = { id: createdUser.user.id, nama, role };
+        const fallbackResult = await supabase.from('users').upsert([minimalPayload], { onConflict: 'id' });
         if (fallbackResult.error) {
           return res.status(400).json({ error: fallbackResult.error.message || 'Gagal menyimpan profil user.' });
         }
