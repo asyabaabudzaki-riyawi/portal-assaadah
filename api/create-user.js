@@ -14,26 +14,41 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { email, password, nama, role, username, nomor_wa } = req.body || {};
+    const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+    const email = String(body.email || '').trim();
+    const password = String(body.password || '').trim();
+    const nama = String(body.nama || '').trim();
+    const role = String(body.role || '').trim();
+    const username = String(body.username || '').trim();
+    const nomorWa = String(body.nomor_wa || '').trim();
 
     if (!email || !password || !nama || !role) {
       return res.status(400).json({ error: 'Email, password, nama, dan role wajib diisi.' });
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Format email tidak valid.' });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'Password minimal 6 karakter.' });
     }
 
     if ((role === 'admin' || role === 'ustadz') && !username) {
       return res.status(400).json({ error: 'Username wajib diisi untuk admin dan ustadz.' });
     }
 
-    if (role === 'wali' && !nomor_wa) {
+    if (role === 'wali' && !nomorWa) {
       return res.status(400).json({ error: 'Nomor WhatsApp wajib diisi untuk wali.' });
     }
 
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+    const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     if (!supabaseUrl || !serviceRoleKey) {
       return res.status(500).json({
-        error: 'Konfigurasi Supabase belum lengkap. Pastikan VITE_SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY tersedia di Vercel.',
+        error:
+          'Konfigurasi Supabase belum lengkap. Tambahkan VITE_SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di Vercel Project Settings > Environment Variables.',
       });
     }
 
@@ -52,7 +67,7 @@ export default async function handler(req, res) {
         nama,
         role,
         username: role === 'wali' ? null : username,
-        nomor_wa: role === 'wali' ? nomor_wa : null,
+        nomor_wa: role === 'wali' ? nomorWa : null,
       },
     });
 
@@ -60,23 +75,44 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: createUserError.message });
     }
 
-    const { error: profileError } = await supabase.from('users').upsert(
-      [
-        {
-          id: createdUser.user.id,
-          email,
-          nama,
-          role,
-          username: role === 'wali' ? null : username,
-          nomor_wa: role === 'wali' ? nomor_wa : null,
-          aktif: true,
-        },
-      ],
-      { onConflict: 'id' }
-    );
+    const profilePayload = {
+      id: createdUser.user.id,
+      email,
+      nama,
+      role,
+      username: role === 'wali' ? null : username,
+      nomor_wa: role === 'wali' ? nomorWa : null,
+    };
+
+    let profileError = null;
+
+    try {
+      const profileResult = await supabase.from('users').upsert([profilePayload], { onConflict: 'id' });
+      profileError = profileResult.error;
+    } catch (insertError) {
+      profileError = insertError;
+    }
 
     if (profileError) {
-      return res.status(400).json({ error: profileError.message });
+      const message = String(profileError.message || profileError.error || 'Gagal menyimpan profil user.');
+      if (message.includes('aktif') || message.includes('column') || message.includes('does not exist')) {
+        const fallbackResult = await supabase.from('users').upsert([
+          {
+            id: createdUser.user.id,
+            email,
+            nama,
+            role,
+            username: role === 'wali' ? null : username,
+            nomor_wa: role === 'wali' ? nomorWa : null,
+          },
+        ], { onConflict: 'id' });
+
+        if (fallbackResult.error) {
+          return res.status(400).json({ error: fallbackResult.error.message || 'Gagal menyimpan profil user.' });
+        }
+      } else {
+        return res.status(400).json({ error: message });
+      }
     }
 
     return res.status(200).json({
@@ -90,6 +126,7 @@ export default async function handler(req, res) {
     });
   } catch (error) {
     console.error('create-user API error:', error);
-    return res.status(500).json({ error: 'Terjadi kesalahan server saat membuat user.' });
+    const detail = error instanceof Error ? error.message : 'Terjadi kesalahan server saat membuat user.';
+    return res.status(500).json({ error: detail });
   }
 }

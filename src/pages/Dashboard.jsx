@@ -370,10 +370,10 @@ function Dashboard({ user, setUser }) {
         }),
       });
 
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        throw new Error(result?.error || "Gagal membuat user.");
+        throw new Error(result?.error || `Gagal membuat user (${response.status}).`);
       }
 
       setShowAddUser(false);
@@ -427,10 +427,10 @@ function Dashboard({ user, setUser }) {
           }),
         });
 
-        const result = await response.json();
+        const result = await response.json().catch(() => ({}));
 
         if (!response.ok) {
-          throw new Error(result?.error || "Gagal membuat akun wali otomatis.");
+          throw new Error(result?.error || `Gagal membuat akun wali otomatis (${response.status}).`);
         }
 
         waliUserId = result?.user?.id || null;
