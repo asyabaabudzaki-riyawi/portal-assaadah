@@ -47,35 +47,36 @@ export default async function handler(req, res) {
 
     // Fallback: search auth.users (raw_user_meta_data) for matching role + identifier
     try {
-      const { data: authRows, error: authErr } = await supabase.from('auth.users').select('id, email, raw_user_meta_data').order('created_at', { ascending: false }).limit(1000);
-      if (!authErr && authRows && authRows.length > 0) {
-        const foundAuth = authRows.find((a) => {
-          const meta = a.raw_user_meta_data || {};
-          const metaRole = meta.role || meta.role === undefined ? meta.role : (meta.role);
-          // meta may be object or string; coerce
-          const roleInMeta = (typeof meta === 'object' ? (meta.role || '') : (meta?.role || '')) || '';
-          if ((String(roleInMeta) !== String(role))) return false;
-          if (role === 'wali') {
-            const metaNomor = typeof meta === 'object' ? meta.nomor_wa || '' : (meta?.nomor_wa || '');
-            return String(metaNomor) === identifier;
-          } else {
-            const metaUsername = typeof meta === 'object' ? meta.username || '' : (meta?.username || '');
-            return String(metaUsername) === identifier;
+      // Use admin.listUsers via the JS client (safer than querying auth.users table via REST)
+      if (supabase.auth && supabase.auth.admin && typeof supabase.auth.admin.listUsers === 'function') {
+        const { data: listData, error: listErr } = await supabase.auth.admin.listUsers({ perPage: 1000 });
+        if (!listErr && listData && listData.users && listData.users.length > 0) {
+          const foundAuth = listData.users.find((a) => {
+            const meta = a.user_metadata || a.raw_user_meta_data || {};
+            const roleInMeta = (meta && (meta.role || '')) || '';
+            if (String(roleInMeta) !== String(role)) return false;
+            if (role === 'wali') {
+              const metaNomor = meta ? (meta.nomor_wa || '') : '';
+              return String(metaNomor) === identifier;
+            } else {
+              const metaUsername = meta ? (meta.username || '') : '';
+              return String(metaUsername) === identifier;
+            }
+          });
+          if (foundAuth) {
+            const userObj = {
+              id: foundAuth.id || (foundAuth.user && foundAuth.user.id) || null,
+              email: (foundAuth.email || (foundAuth.user && foundAuth.user.email)) || null,
+              nama: (foundAuth.user_metadata && foundAuth.user_metadata.nama) || (foundAuth.raw_user_meta_data && foundAuth.raw_user_meta_data.nama) || '',
+              role,
+            };
+            return res.status(200).json({ user: userObj });
           }
-        });
-        if (foundAuth) {
-          // return a simplified user object
-          const userObj = {
-            id: foundAuth.id,
-            email: foundAuth.email,
-            nama: (foundAuth.raw_user_meta_data && foundAuth.raw_user_meta_data.nama) || '',
-            role,
-          };
-          return res.status(200).json({ user: userObj });
         }
       }
     } catch (e) {
-      // ignore auth.users read errors
+      // ignore admin.listUsers errors
+      console.warn('admin.listUsers failed in find-user fallback:', e && e.message);
     }
 
     return res.status(404).json({ error: 'not_found' });
