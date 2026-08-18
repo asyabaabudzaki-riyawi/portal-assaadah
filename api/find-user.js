@@ -33,29 +33,52 @@ export default async function handler(req, res) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    // Fetch rows for the role, then match identifier in-memory to avoid referencing missing columns
-    const { data, error } = await supabase.from('users').select('*').eq('role', role);
-
-    if (error) {
-      return res.status(400).json({ error: error.message });
+    // First, try matching in public.users (if present)
+    const { data: pubData, error: pubError } = await supabase.from('users').select('*').eq('role', role);
+    if (!pubError && pubData && pubData.length > 0) {
+      let found = null;
+      if (role === 'wali') {
+        found = pubData.find((u) => String(u.nomor_wa || '') === identifier);
+      } else {
+        found = pubData.find((u) => String(u.username || '') === identifier);
+      }
+      if (found) return res.status(200).json({ user: found });
     }
 
-    if (!data || data.length === 0) {
-      return res.status(404).json({ error: 'not_found' });
+    // Fallback: search auth.users (raw_user_meta_data) for matching role + identifier
+    try {
+      const { data: authRows, error: authErr } = await supabase.from('auth.users').select('id, email, raw_user_meta_data').order('created_at', { ascending: false }).limit(1000);
+      if (!authErr && authRows && authRows.length > 0) {
+        const foundAuth = authRows.find((a) => {
+          const meta = a.raw_user_meta_data || {};
+          const metaRole = meta.role || meta.role === undefined ? meta.role : (meta.role);
+          // meta may be object or string; coerce
+          const roleInMeta = (typeof meta === 'object' ? (meta.role || '') : (meta?.role || '')) || '';
+          if ((String(roleInMeta) !== String(role))) return false;
+          if (role === 'wali') {
+            const metaNomor = typeof meta === 'object' ? meta.nomor_wa || '' : (meta?.nomor_wa || '');
+            return String(metaNomor) === identifier;
+          } else {
+            const metaUsername = typeof meta === 'object' ? meta.username || '' : (meta?.username || '');
+            return String(metaUsername) === identifier;
+          }
+        });
+        if (foundAuth) {
+          // return a simplified user object
+          const userObj = {
+            id: foundAuth.id,
+            email: foundAuth.email,
+            nama: (foundAuth.raw_user_meta_data && foundAuth.raw_user_meta_data.nama) || '',
+            role,
+          };
+          return res.status(200).json({ user: userObj });
+        }
+      }
+    } catch (e) {
+      // ignore auth.users read errors
     }
 
-    let found = null;
-    if (role === 'wali') {
-      found = data.find((u) => String(u.nomor_wa || '') === identifier);
-    } else {
-      found = data.find((u) => String(u.username || '') === identifier);
-    }
-
-    if (!found) {
-      return res.status(404).json({ error: 'not_found' });
-    }
-
-    return res.status(200).json({ user: found });
+    return res.status(404).json({ error: 'not_found' });
   } catch (err) {
     console.error('find-user API error:', err);
     return res.status(500).json({ error: (err && err.message) || 'server error' });
