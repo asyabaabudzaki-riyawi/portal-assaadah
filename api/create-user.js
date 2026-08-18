@@ -119,21 +119,40 @@ export default async function handler(req, res) {
         // include email only if caller explicitly provided one
         if (rawEmail) insertPayload.email = emailToUse;
 
+        let inserted = false;
+
         try {
           const ins = await supabase.from('users').insert([insertPayload]);
-          if (ins.error) {
-            // if error mentions missing columns, try minimal payload
-            const msg = String(ins.error.message || ins.error.error || '');
-            if (msg.toLowerCase().includes('column') || msg.toLowerCase().includes('does not exist')) {
-              const minimal = { nama, role };
-              const ins2 = await supabase.from('users').insert([minimal]);
-              if (ins2.error) {
-                // cannot create users row; ignore and continue
+          if (!ins.error) inserted = true;
+        } catch (e) {
+          // ignore
+        }
+
+        // If insert failed due to schema expecting a different auth id column (e.g., id is bigint), try common auth-id columns
+        if (!inserted) {
+          const authCols = ['auth_id', 'auth_user_id', 'user_id', 'uid'];
+          for (const col of authCols) {
+            const payloadWithAuth = { ...insertPayload, [col]: createdUser.user.id };
+            try {
+              const ins2 = await supabase.from('users').insert([payloadWithAuth]);
+              if (!ins2.error) {
+                inserted = true;
+                break;
               }
+            } catch (e) {
+              // ignore and try next
             }
           }
-        } catch (e) {
-          // ignore insert error and continue
+        }
+
+        // Final fallback: try minimal payload (nama, role) without any extra columns
+        if (!inserted) {
+          try {
+            const ins3 = await supabase.from('users').insert([{ nama, role }]);
+            if (!ins3.error) inserted = true;
+          } catch (e) {
+            // ignore
+          }
         }
       }
     } catch (profileFlowErr) {
