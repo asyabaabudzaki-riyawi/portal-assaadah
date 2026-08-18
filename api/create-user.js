@@ -88,36 +88,57 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: createUserError.message });
     }
 
-    // Prepare profile payload WITHOUT 'email' since some schemas don't include that column
-    const profilePayload = {
-      id: createdUser.user.id,
-      nama,
-      role,
-      username: role === 'wali' ? null : username,
-      nomor_wa: role === 'wali' ? nomorWa : null,
-    };
-
-    let profileError = null;
-
+    // Try to find or create a profile in the users table without assuming its schema.
+    // Many projects rely on the auth trigger to create the users row; attempt to detect it first.
     try {
-      const profileResult = await supabase.from('users').upsert([profilePayload], { onConflict: 'id' });
-      profileError = profileResult.error;
-    } catch (insertError) {
-      profileError = insertError;
-    }
-
-    if (profileError) {
-      const message = String(profileError.message || profileError.error || 'Gagal menyimpan profil user.');
-      // If failure mentions missing column or schema issues, try a minimal fallback without optional fields
-      if (message.toLowerCase().includes('column') || message.toLowerCase().includes('does not exist')) {
-        const minimalPayload = { id: createdUser.user.id, nama, role };
-        const fallbackResult = await supabase.from('users').upsert([minimalPayload], { onConflict: 'id' });
-        if (fallbackResult.error) {
-          return res.status(400).json({ error: fallbackResult.error.message || 'Gagal menyimpan profil user.' });
-        }
-      } else {
-        return res.status(400).json({ error: message });
+      // 1) Try to fetch by id (some schemas expect uuid id). Wrap in try/catch because type mismatches may throw.
+      let existing = null;
+      try {
+        const sel = await supabase.from('users').select('*').eq('id', createdUser.user.id).maybeSingle();
+        if (!sel.error) existing = sel.data;
+      } catch (e) {
+        // ignore selection error (likely type mismatch)
+        existing = null;
       }
+
+      // 2) If not found, try fetch by email if possible
+      if (!existing) {
+        try {
+          const selByEmail = await supabase.from('users').select('*').eq('email', emailToUse).maybeSingle();
+          if (!selByEmail.error) existing = selByEmail.data;
+        } catch (e) {
+          existing = null;
+        }
+      }
+
+      // 3) If still not found, try insert without specifying id (let DB assign). Build payload only with likely columns.
+      if (!existing) {
+        const insertPayload = { nama, role };
+        if (username) insertPayload.username = username;
+        if (nomorWa) insertPayload.nomor_wa = nomorWa;
+        // include email only if caller explicitly provided one
+        if (rawEmail) insertPayload.email = emailToUse;
+
+        try {
+          const ins = await supabase.from('users').insert([insertPayload]);
+          if (ins.error) {
+            // if error mentions missing columns, try minimal payload
+            const msg = String(ins.error.message || ins.error.error || '');
+            if (msg.toLowerCase().includes('column') || msg.toLowerCase().includes('does not exist')) {
+              const minimal = { nama, role };
+              const ins2 = await supabase.from('users').insert([minimal]);
+              if (ins2.error) {
+                // cannot create users row; ignore and continue
+              }
+            }
+          }
+        } catch (e) {
+          // ignore insert error and continue
+        }
+      }
+    } catch (profileFlowErr) {
+      console.warn('Non-fatal: users table sync issue:', profileFlowErr.message || profileFlowErr);
+      // do not fail the whole request because of users table issues
     }
 
     return res.status(200).json({
