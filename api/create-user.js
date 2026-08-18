@@ -15,18 +15,21 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
-    const email = String(body.email || '').trim();
+    const rawEmail = body.email;
+    const email = rawEmail ? String(rawEmail).trim() : '';
     const password = String(body.password || '').trim();
     const nama = String(body.nama || '').trim();
     const role = String(body.role || '').trim();
     const username = String(body.username || '').trim();
     const nomorWa = String(body.nomor_wa || '').trim();
 
-    if (!email || !password || !nama || !role) {
-      return res.status(400).json({ error: 'Email, password, nama, dan role wajib diisi.' });
+    // email is now optional; password, nama, role are required
+    if (!password || !nama || !role) {
+      return res.status(400).json({ error: 'Password, nama, dan role wajib diisi.' });
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    // validate email only if provided
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'Format email tidak valid.' });
     }
 
@@ -59,8 +62,18 @@ export default async function handler(req, res) {
       },
     });
 
+    // If email not provided, generate a placeholder email so Supabase Auth can create a user.
+    const identifierPart = (username || nomorWa || nama || 'user')
+      .toString()
+      .trim()
+      .replace(/\s+/g, '_')
+      .replace(/[^a-zA-Z0-9_\-\.]/g, '')
+      .toLowerCase();
+
+    const emailToUse = email || `${role}.${identifierPart}.${Date.now()}@noemail.local`;
+
     const { data: createdUser, error: createUserError } = await supabase.auth.admin.createUser({
-      email,
+      email: emailToUse,
       password,
       email_confirm: true,
       user_metadata: {
@@ -77,7 +90,7 @@ export default async function handler(req, res) {
 
     const profilePayload = {
       id: createdUser.user.id,
-      email,
+      email: emailToUse,
       nama,
       role,
       username: role === 'wali' ? null : username,
@@ -119,7 +132,7 @@ export default async function handler(req, res) {
       success: true,
       user: {
         id: createdUser.user.id,
-        email,
+        email: emailToUse,
         nama,
         role,
       },

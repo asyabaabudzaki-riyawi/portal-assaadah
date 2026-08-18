@@ -99,7 +99,6 @@ function Dashboard({ user, setUser }) {
   const [selectedClassFilter, setSelectedClassFilter] = useState("Semua Kelas");
   const [newUserForm, setNewUserForm] = useState({
     nama: "",
-    email: "",
     role: "wali",
     username: "",
     nomor_wa: "",
@@ -312,7 +311,6 @@ function Dashboard({ user, setUser }) {
     alamat: "",
     createAccount: false,
     akunNama: "",
-    akunEmail: "",
     akunNomorWa: "",
     akunPassword: "",
   });
@@ -337,10 +335,10 @@ function Dashboard({ user, setUser }) {
   const handleCreateUser = async (e) => {
     e.preventDefault();
 
-    const { nama, email, role, username, nomor_wa, password } = newUserForm;
+    const { nama, role, username, nomor_wa, password } = newUserForm;
 
-    if (!nama || !email || !password) {
-      alert("Nama, email, dan password wajib diisi.");
+    if (!nama || !password) {
+      alert("Nama dan password wajib diisi.");
       return;
     }
 
@@ -355,19 +353,23 @@ function Dashboard({ user, setUser }) {
     }
 
     try {
+      const payload = {
+        nama,
+        role,
+        username: role === "wali" ? null : username,
+        nomor_wa: role === "wali" ? nomor_wa : null,
+        password,
+      };
+
+      // only include email if present in the form (we removed the email input)
+      if (newUserForm.email) payload.email = newUserForm.email;
+
       const response = await fetch("/api/create-user", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          nama,
-          email,
-          role,
-          username: role === "wali" ? null : username,
-          nomor_wa: role === "wali" ? nomor_wa : null,
-          password,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const result = await response.json().catch(() => ({}));
@@ -379,7 +381,6 @@ function Dashboard({ user, setUser }) {
       setShowAddUser(false);
       setNewUserForm({
         nama: "",
-        email: "",
         role: "wali",
         username: "",
         nomor_wa: "",
@@ -396,7 +397,7 @@ function Dashboard({ user, setUser }) {
   const handleAddSantri = async (e) => {
     e.preventDefault();
 
-    const { nama, kelas, alamat, createAccount, akunNama, akunEmail, akunNomorWa, akunPassword } = newSantriForm;
+    const { nama, kelas, alamat, createAccount, akunNama, akunNomorWa, akunPassword } = newSantriForm;
 
     if (!nama || !kelas || !alamat) {
       alert("Nama, kelas, dan alamat wajib diisi.");
@@ -407,24 +408,27 @@ function Dashboard({ user, setUser }) {
       let waliUserId = null;
 
       if (createAccount) {
-        if (!akunNama || !akunEmail || !akunPassword) {
-          alert("Untuk daftar akun wali, nama, email, dan password wajib diisi.");
+        if (!akunNama || !akunPassword) {
+          alert("Untuk daftar akun wali, nama dan password wajib diisi.");
           return;
         }
+
+        const payload = {
+          nama: akunNama,
+          role: "wali",
+          nomor_wa: akunNomorWa || null,
+          username: null,
+          password: akunPassword,
+        };
+        // only include email if provided (we removed the email input)
+        if (newSantriForm.akunEmail) payload.email = newSantriForm.akunEmail;
 
         const response = await fetch("/api/create-user", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({
-            nama: akunNama,
-            email: akunEmail,
-            role: "wali",
-            nomor_wa: akunNomorWa || null,
-            username: null,
-            password: akunPassword,
-          }),
+          body: JSON.stringify(payload),
         });
 
         const result = await response.json().catch(() => ({}));
@@ -450,7 +454,6 @@ function Dashboard({ user, setUser }) {
         alamat: "",
         createAccount: false,
         akunNama: "",
-        akunEmail: "",
         akunNomorWa: "",
         akunPassword: "",
       });
@@ -671,15 +674,7 @@ function Dashboard({ user, setUser }) {
                       placeholder="Nama lengkap"
                       className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:bg-white"
                     />
-                    <input
-                      type="email"
-                      value={newUserForm.email}
-                      onChange={(e) =>
-                        setNewUserForm((prev) => ({ ...prev, email: e.target.value }))
-                      }
-                      placeholder="Email"
-                      className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:bg-white"
-                    />
+                    {/* Email dihapus sesuai permintaan */}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -823,15 +818,7 @@ function Dashboard({ user, setUser }) {
                         placeholder="Nama wali / orang tua"
                         className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
                       />
-                      <input
-                        type="email"
-                        value={newSantriForm.akunEmail}
-                        onChange={(e) =>
-                          setNewSantriForm((prev) => ({ ...prev, akunEmail: e.target.value }))
-                        }
-                        placeholder="Email wali"
-                        className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
-                      />
+                      {/* Email wali dihapus sesuai permintaan */}
                       <input
                         type="text"
                         value={newSantriForm.akunNomorWa}
