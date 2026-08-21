@@ -82,6 +82,25 @@ function Dashboard({ user, setUser }) {
     const ids = new Set(visibleSantri.map((item) => String(item.id)));
     return reports.filter((item) => ids.has(String(item.santri_id)));
   }, [isAdmin, reports, visibleSantri]);
+  const reportCharts = useMemo(() => {
+    const attendanceCount = ["Hadir", "Izin", "Sakit", "Alpa"].map((status) => ({
+      label: status,
+      total: attendance.filter((item) => {
+        const childIds = new Set(visibleSantri.map((santriItem) => String(santriItem.id)));
+        return childIds.has(String(item.santri_id)) && String(item.status || "").toLowerCase() === status.toLowerCase();
+      }).length,
+    }));
+    const activity = [...new Set(visibleReports.map((item) => item.tanggal).filter(Boolean))]
+      .slice(0, 7)
+      .reverse()
+      .map((date) => ({
+        label: new Date(`${date}T00:00:00`).toLocaleDateString("id-ID", { day: "2-digit", month: "short" }),
+        total: visibleReports.filter((item) => item.tanggal === date).length,
+      }));
+    const maxAttendance = Math.max(...attendanceCount.map((item) => item.total), 1);
+    const maxActivity = Math.max(...activity.map((item) => item.total), 1);
+    return { attendanceCount, activity, maxAttendance, maxActivity };
+  }, [attendance, visibleReports, visibleSantri]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -362,17 +381,17 @@ function Dashboard({ user, setUser }) {
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-800">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 px-4 py-4 backdrop-blur sm:px-6">
+      <header className="sticky top-0 z-20 border-b border-emerald-900/20 bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 px-4 py-4 text-white shadow-lg shadow-emerald-950/10 sm:px-6">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.25em] text-emerald-600">
+            <p className="text-xs font-bold uppercase tracking-[0.25em] text-amber-200">
               {isAdmin ? "Admin Control Center" : isUstadz ? "Ruang Ustadz" : "Ruang Wali Santri"}
             </p>
-            <h1 className="text-2xl font-bold text-slate-950">Rumah As-Sa&apos;adah</h1>
+            <h1 className="text-2xl font-bold">Rumah As-Sa&apos;adah</h1>
           </div>
           <div className="flex items-center gap-2">
-            <span className="hidden text-sm text-slate-500 sm:inline">{user?.nama || "Administrator"}</span>
-            <button onClick={logout} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold hover:bg-slate-50">
+            <span className="hidden text-sm text-emerald-100 sm:inline">{user?.nama || "Administrator"}</span>
+            <button onClick={logout} className="rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/20">
               Logout
             </button>
           </div>
@@ -509,6 +528,48 @@ function Dashboard({ user, setUser }) {
             <button onClick={() => setActiveTab("overview")} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
               ← Kembali ke Dashboard
             </button>
+            <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-800 p-5 text-white shadow-xl sm:p-6">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.22em] text-amber-200">Pusat Mutaba&apos;ah</p>
+                  <h2 className="mt-1 text-2xl font-bold">Grafik Laporan Pembelajaran</h2>
+                  <p className="mt-1 text-sm text-emerald-100">Ringkasan perkembangan santri yang terhubung dengan akun ini.</p>
+                </div>
+                <span className="rounded-full border border-amber-200/30 bg-amber-200/10 px-3 py-1 text-xs font-semibold text-amber-100">Rumah As-Sa&apos;adah</span>
+              </div>
+            </div>
+            <div className="grid gap-5 lg:grid-cols-2">
+              <div className="rounded-3xl bg-white p-5 shadow-sm">
+                <div className="mb-4 flex items-center justify-between">
+                  <div><h3 className="font-bold text-slate-900">Kehadiran Santri</h3><p className="text-xs text-slate-500">Distribusi status kehadiran</p></div>
+                  <span className="text-2xl">📊</span>
+                </div>
+                <div className="flex h-44 items-end justify-around gap-3 border-b border-slate-100 px-2 pb-0">
+                  {reportCharts.attendanceCount.map((item) => (
+                    <div key={item.label} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+                      <span className="text-xs font-bold text-slate-600">{item.total}</span>
+                      <div className={`w-full max-w-12 rounded-t-xl ${item.label === "Hadir" ? "bg-emerald-500" : item.label === "Izin" ? "bg-amber-400" : item.label === "Sakit" ? "bg-sky-400" : "bg-rose-400"}`} style={{ height: `${Math.max((item.total / reportCharts.maxAttendance) * 78, item.total ? 10 : 3)}%` }} />
+                      <span className="text-[11px] text-slate-500">{item.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="rounded-3xl bg-white p-5 shadow-sm">
+                <div className="mb-4 flex items-center justify-between">
+                  <div><h3 className="font-bold text-slate-900">Aktivitas Laporan</h3><p className="text-xs text-slate-500">Jumlah laporan per tanggal</p></div>
+                  <span className="text-2xl">📈</span>
+                </div>
+                <div className="flex h-44 items-end gap-2 border-b border-slate-100">
+                  {reportCharts.activity.length ? reportCharts.activity.map((item) => (
+                    <div key={item.label} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+                      <span className="text-xs font-bold text-slate-600">{item.total}</span>
+                      <div className="w-full max-w-12 rounded-t-xl bg-gradient-to-t from-teal-600 to-emerald-400" style={{ height: `${Math.max((item.total / reportCharts.maxActivity) * 78, item.total ? 10 : 3)}%` }} />
+                      <span className="text-[10px] text-slate-500">{item.label}</span>
+                    </div>
+                  )) : <p className="m-auto text-sm text-slate-400">Belum ada aktivitas laporan.</p>}
+                </div>
+              </div>
+            </div>
             {!isWali && (
               <form onSubmit={saveReport} className="rounded-3xl bg-white p-5 shadow-sm">
                 <h2 className="text-xl font-bold">Input Kehadiran & Laporan</h2>
