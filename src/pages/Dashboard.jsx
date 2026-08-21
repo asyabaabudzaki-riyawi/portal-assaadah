@@ -2,15 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 
 const CLASS_OPTIONS = [
-  "Tahsin Al-Qur'an",
-  "Tahfizh Al-Qur'an",
+  "Tahfizh",
+  "Tahsin",
   "Aisar",
-  "1",
-  "2",
-  "3",
-  "4",
-  "5",
 ];
+const PROGRAM_OPTIONS = ["Al-Quran", "Aisar"];
 
 const emptyUser = {
   nama: "",
@@ -28,6 +24,8 @@ const emptySantri = {
   alamat: "",
   wali_id: "",
   ustadz_id: "",
+  program: "Al-Quran",
+  program_kelas: ["Tahsin"],
 };
 
 function identity(user) {
@@ -46,6 +44,8 @@ function Dashboard({ user, setUser }) {
   const [activeTab, setActiveTab] = useState("overview");
   const [users, setUsers] = useState([]);
   const [santri, setSantri] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [attendance, setAttendance] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -58,23 +58,49 @@ function Dashboard({ user, setUser }) {
   const [showSantriForm, setShowSantriForm] = useState(false);
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("Semua Kelas");
+  const [reportForm, setReportForm] = useState({
+    santri_id: "",
+    tanggal: new Date().toISOString().slice(0, 10),
+    kehadiran: "Hadir",
+    hafalan: "",
+    pembelajaran: "",
+    catatan: "",
+  });
 
   const isAdmin = user?.role === "admin";
+  const isUstadz = user?.role === "ustadz";
+  const isWali = user?.role === "wali";
+  const visibleSantri = useMemo(() => {
+    if (isAdmin) return santri;
+    const currentId = identity(user);
+    if (isUstadz) return santri.filter((item) => String(item.ustadz_id) === String(currentId));
+    if (isWali) return santri.filter((item) => String(item.wali_id) === String(currentId));
+    return [];
+  }, [isAdmin, isUstadz, isWali, santri, user]);
+  const visibleReports = useMemo(() => {
+    if (isAdmin) return reports;
+    const ids = new Set(visibleSantri.map((item) => String(item.id)));
+    return reports.filter((item) => ids.has(String(item.santri_id)));
+  }, [isAdmin, reports, visibleSantri]);
 
   const loadData = async () => {
     setLoading(true);
     setError("");
-    const [usersResult, santriResult] = await Promise.all([
+    const [usersResult, santriResult, reportsResult, attendanceResult] = await Promise.all([
       supabase.from("users").select("*").order("nama", { ascending: true }),
       supabase.from("santri").select("*").order("nama", { ascending: true }),
+      supabase.from("laporan").select("*").order("tanggal", { ascending: false }),
+      supabase.from("kehadiran").select("*").order("tanggal", { ascending: false }),
     ]);
 
-    if (usersResult.error || santriResult.error) {
-      const message = usersResult.error?.message || santriResult.error?.message;
+    if (usersResult.error || santriResult.error || reportsResult.error || attendanceResult.error) {
+      const message = usersResult.error?.message || santriResult.error?.message || reportsResult.error?.message || attendanceResult.error?.message;
       setError(`Data belum dapat dimuat: ${message}`);
     } else {
       setUsers(usersResult.data || []);
       setSantri(santriResult.data || []);
+      setReports(reportsResult.data || []);
+      setAttendance(attendanceResult.data || []);
     }
     setLoading(false);
   };
@@ -102,7 +128,7 @@ function Dashboard({ user, setUser }) {
   }, [santri]);
   const filteredSantri = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return santri.filter((item) => {
+    return visibleSantri.filter((item) => {
       const matchesClass = classFilter === "Semua Kelas" || item.kelas === classFilter;
       const matchesSearch =
         !query ||
@@ -111,7 +137,7 @@ function Dashboard({ user, setUser }) {
         );
       return matchesClass && matchesSearch;
     });
-  }, [santri, search, classFilter]);
+  }, [visibleSantri, search, classFilter]);
 
   const userName = (id) => {
     const found = users.find((item) => String(identity(item)) === String(id));
@@ -149,6 +175,8 @@ function Dashboard({ user, setUser }) {
       alamat: item.alamat || "",
       wali_id: item.wali_id || "",
       ustadz_id: item.ustadz_id || "",
+      program: item.program || (item.kelas === "Aisar" ? "Aisar" : "Al-Quran"),
+      program_kelas: item.program_kelas || [item.kelas || "Tahsin"],
     });
     setShowSantriForm(true);
   };
@@ -248,6 +276,8 @@ function Dashboard({ user, setUser }) {
         alamat: santriForm.alamat.trim(),
         wali_id: santriForm.wali_id || null,
         ustadz_id: santriForm.ustadz_id || null,
+        program: santriForm.program,
+        program_kelas: santriForm.program === "Aisar" ? ["Aisar"] : santriForm.program_kelas,
       };
       const query = editingSantri
         ? supabase.from("santri").update(payload).eq("id", editingSantri.id)
@@ -274,31 +304,52 @@ function Dashboard({ user, setUser }) {
     }
   };
 
+  const saveReport = async (event) => {
+    event.preventDefault();
+    if (!reportForm.santri_id) {
+      setError("Pilih santri terlebih dahulu.");
+      return;
+    }
+    setSaving(true);
+    const payload = {
+      santri_id: reportForm.santri_id,
+      ustadz_id: identity(user),
+      tanggal: reportForm.tanggal,
+      kehadiran: reportForm.kehadiran,
+      hafalan: reportForm.hafalan,
+      pembelajaran: reportForm.pembelajaran,
+      catatan: reportForm.catatan,
+    };
+    const [reportResult, attendanceResult] = await Promise.all([
+      supabase.from("laporan").insert(payload),
+      supabase.from("kehadiran").insert({
+        santri_id: reportForm.santri_id,
+        ustadz_id: identity(user),
+        tanggal: reportForm.tanggal,
+        status: reportForm.kehadiran,
+        catatan: reportForm.catatan,
+      }),
+    ]);
+    if (reportResult.error || attendanceResult.error) {
+      setError(reportResult.error?.message || attendanceResult.error?.message || "Gagal menyimpan laporan.");
+    } else {
+      setNotice("Kehadiran dan laporan pembelajaran berhasil disimpan.");
+      setReportForm({ ...reportForm, hafalan: "", pembelajaran: "", catatan: "" });
+      loadData();
+    }
+    setSaving(false);
+  };
+
   async function logout() {
     await supabase.auth.signOut();
     localStorage.removeItem("user");
     setUser(null);
   }
 
-  if (!isAdmin) {
-    return (
-      <div className="min-h-screen grid place-items-center bg-slate-100 p-4">
-        <div className="rounded-3xl bg-white p-8 text-center shadow-xl">
-          <h1 className="text-2xl font-bold text-slate-900">Akses terbatas</h1>
-          <p className="mt-2 text-slate-500">Panel manajemen penuh hanya tersedia untuk admin.</p>
-          <button onClick={logout} className="mt-5 rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white">
-            Keluar
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   const tabs = [
     ["overview", "Ringkasan"],
-    ["users", "Akun Pengguna"],
-    ["santri", "Data Santri"],
-    ["relations", "Relasi Pengampu"],
+    ...(isAdmin ? [["users", "Akun Pengguna"], ["santri", "Data Santri"], ["relations", "Relasi Pengampu"]] : []),
+    ["reports", isWali ? "Laporan Santri" : "Input Laporan"],
   ];
 
   return (
@@ -346,6 +397,7 @@ function Dashboard({ user, setUser }) {
                 ["Ustadz", teachers.length, "bg-violet-50 text-violet-700"],
                 ["Wali Santri", guardians.length, "bg-amber-50 text-amber-700"],
                 ["Total Santri", santri.length, "bg-emerald-50 text-emerald-700"],
+                ["Kehadiran Tercatat", attendance.length, "bg-cyan-50 text-cyan-700"],
               ].map(([label, value, color]) => (
                 <div key={label} className={`rounded-2xl border border-white p-4 shadow-sm ${color}`}>
                   <p className="text-sm font-medium">{label}</p>
@@ -427,6 +479,47 @@ function Dashboard({ user, setUser }) {
           </section>
         )}
 
+        {activeTab === "reports" && (
+          <section className="space-y-5">
+            {!isWali && (
+              <form onSubmit={saveReport} className="rounded-3xl bg-white p-5 shadow-sm">
+                <h2 className="text-xl font-bold">Input Kehadiran & Laporan</h2>
+                <p className="mb-4 text-sm text-slate-500">Ustadz mengisi laporan santri yang diampu. Admin dapat mengisi seluruh santri.</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <select required value={reportForm.santri_id} onChange={(event) => setReportForm({ ...reportForm, santri_id: event.target.value })} className="rounded-xl border p-3">
+                    <option value="">Pilih santri</option>
+                    {visibleSantri.map((item) => <option key={item.id} value={item.id}>{item.nama} — {item.kelas}</option>)}
+                  </select>
+                  <input required type="date" value={reportForm.tanggal} onChange={(event) => setReportForm({ ...reportForm, tanggal: event.target.value })} className="rounded-xl border p-3" />
+                  <select value={reportForm.kehadiran} onChange={(event) => setReportForm({ ...reportForm, kehadiran: event.target.value })} className="rounded-xl border p-3">
+                    <option>Hadir</option><option>Izin</option><option>Sakit</option><option>Alpa</option>
+                  </select>
+                  <input value={reportForm.hafalan} onChange={(event) => setReportForm({ ...reportForm, hafalan: event.target.value })} placeholder="Hafalan hari ini" className="rounded-xl border p-3" />
+                  <textarea value={reportForm.pembelajaran} onChange={(event) => setReportForm({ ...reportForm, pembelajaran: event.target.value })} placeholder="Materi pembelajaran" rows="2" className="rounded-xl border p-3" />
+                  <textarea value={reportForm.catatan} onChange={(event) => setReportForm({ ...reportForm, catatan: event.target.value })} placeholder="Catatan untuk wali" rows="2" className="rounded-xl border p-3" />
+                </div>
+                <button disabled={saving} className="mt-4 rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white">{saving ? "Menyimpan..." : "Simpan Laporan"}</button>
+              </form>
+            )}
+            <div className="rounded-3xl bg-white p-5 shadow-sm">
+              <h2 className="mb-4 text-xl font-bold">{isWali ? "Laporan Santri Terhubung" : "Riwayat Laporan"}</h2>
+              <div className="space-y-3">
+                {visibleReports.length === 0 && <p className="text-sm text-slate-500">Belum ada laporan.</p>}
+                {visibleReports.map((item) => {
+                  const child = santri.find((santriItem) => String(santriItem.id) === String(item.santri_id));
+                  return <article key={item.id} className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+                    <div className="flex flex-wrap justify-between gap-2"><b>{child?.nama || item.nama || "Santri"}</b><span className="text-sm text-slate-500">{item.tanggal}</span></div>
+                    <p className="mt-2 text-sm"><b>Kehadiran:</b> {item.kehadiran || item.status || "-"}</p>
+                    <p className="text-sm"><b>Hafalan:</b> {item.hafalan || "-"}</p>
+                    <p className="text-sm"><b>Pembelajaran:</b> {item.pembelajaran || "-"}</p>
+                    {item.catatan && <p className="mt-2 text-sm text-slate-600">{item.catatan}</p>}
+                  </article>;
+                })}
+              </div>
+            </div>
+          </section>
+        )}
+
         {loading && <p className="text-center text-sm text-slate-500">Memuat data...</p>}
       </main>
 
@@ -449,7 +542,15 @@ function Dashboard({ user, setUser }) {
           <form onSubmit={saveSantri} className="max-h-[92vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl">
             <div className="flex items-center justify-between"><h2 className="text-xl font-bold">{editingSantri ? "Edit Santri" : "Tambah Santri"}</h2><button type="button" onClick={() => setShowSantriForm(false)} className="text-xl">×</button></div>
             <input required value={santriForm.nama} onChange={(event) => setSantriForm({ ...santriForm, nama: event.target.value })} placeholder="Nama santri" className="w-full rounded-xl border p-3" />
-            <select required value={santriForm.kelas} onChange={(event) => setSantriForm({ ...santriForm, kelas: event.target.value })} className="w-full rounded-xl border p-3"><option value="">Pilih kelas</option>{classes.map((kelas) => <option key={kelas}>{kelas}</option>)}</select>
+            <select required value={santriForm.program} onChange={(event) => setSantriForm({ ...santriForm, program: event.target.value, kelas: event.target.value === "Aisar" ? "Aisar" : (santriForm.program_kelas[0] || "") })} className="w-full rounded-xl border p-3"><option value="">Pilih program</option>{PROGRAM_OPTIONS.map((program) => <option key={program}>{program}</option>)}</select>
+            {santriForm.program === "Al-Quran" ? (
+              <div className="rounded-xl border border-slate-200 p-3">
+                <p className="mb-2 text-sm font-semibold">Pilih kelas Al-Quran (boleh lebih dari satu)</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {["Tahfizh", "Tahsin"].map((kelas) => <label key={kelas} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={santriForm.program_kelas.includes(kelas)} onChange={(event) => { const next = event.target.checked ? [...santriForm.program_kelas, kelas] : santriForm.program_kelas.filter((item) => item !== kelas); setSantriForm({ ...santriForm, program_kelas: next, kelas: next[0] || "" }); }} />{kelas}</label>)}
+                </div>
+              </div>
+            ) : <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Kelas Aisar ditentukan oleh admin/ustadz saat mengatur santri.</div>}
             <textarea required value={santriForm.alamat} onChange={(event) => setSantriForm({ ...santriForm, alamat: event.target.value })} placeholder="Alamat" rows="2" className="w-full rounded-xl border p-3" />
             <select value={santriForm.ustadz_id} onChange={(event) => setSantriForm({ ...santriForm, ustadz_id: event.target.value })} className="w-full rounded-xl border p-3"><option value="">Pilih ustadz pengampu</option>{teachers.map((item) => <option key={item.id} value={identity(item)}>{item.nama} — {classList(item.kelas_ajar).join(", ") || "kelas belum diatur"}</option>)}</select>
             <select value={santriForm.wali_id} onChange={(event) => setSantriForm({ ...santriForm, wali_id: event.target.value })} className="w-full rounded-xl border p-3"><option value="">Pilih wali santri</option>{guardians.map((item) => <option key={item.id} value={identity(item)}>{item.nama} — {item.nomor_wa || item.email || ""}</option>)}</select>
