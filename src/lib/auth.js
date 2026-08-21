@@ -1,84 +1,57 @@
 import { supabase } from "./supabase";
 
-export async function findUserByRoleAndIdentifier({ role, identifier }) {
-  const normalizedIdentifier = String(identifier || "").trim();
-
-  if (!role || !normalizedIdentifier) {
-    return null;
-  }
-
-  let query = supabase.from("users").select("*").eq("role", role);
-
-  if (role === "wali") {
-    query = query.eq("nomor_wa", normalizedIdentifier);
-  } else {
-    query = query.eq("username", normalizedIdentifier);
-  }
-
-  const { data, error } = await query.maybeSingle();
-
-  if (error) {
-    throw error;
-  }
-
-  return data;
-}
-
+/**
+ * Sign in by role+identifier+password.
+ * The client sends only role, username/WhatsApp number, and password.
+ * Email resolution and password verification happen inside the server API.
+ */
 export async function signInWithRoleCredentials({ role, identifier, password }) {
+  // Development-only fake-login path if enabled via VITE_DEV_FAKE_LOGIN in .env.local
   try {
-    const profile = await findUserByRoleAndIdentifier({ role, identifier });
+    const devFlag = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_DEV_FAKE_LOGIN : false;
+    const devUsername = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_DEV_ADMIN_USERNAME : undefined;
+    const devPassword = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_DEV_ADMIN_PASSWORD : undefined;
 
-    if (!profile) {
-      return {
-        user: null,
-        reason: "USER_NOT_FOUND",
-        message: "Akun tidak ditemukan untuk role yang dipilih.",
-      };
-    }
-
-    if (profile.email) {
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-        email: profile.email,
-        password,
-      });
-
-      if (authError) {
-        return {
-          user: null,
-          reason: "INVALID_PASSWORD",
-          message: "Password salah atau akun belum aktif.",
-        };
+    if (devFlag === 'true' || devFlag === true) {
+      // Allow a fast local login without Supabase when enabled.
+      const normalizedIdentifier = String(identifier || '').trim();
+      if (String(role) === 'admin' && normalizedIdentifier === String(devUsername || 'admin')) {
+        if (String(password) === String(devPassword || 'admin')) {
+          const user = { id: 'dev-admin', email: devUsername ? `${devUsername}@local` : 'admin@local', nama: 'Dev Admin', role: 'admin' };
+          return { user };
+        }
+        return { user: null, reason: 'auth_failed', message: 'Password salah (dev mode).' };
       }
+      // If dev mode enabled but identifier not matched, continue to normal flow (may still call API)
+    }
+  } catch {
+    // ignore dev-mode check errors and continue
+  }
 
-      return {
-        user: {
-          ...profile,
-          id: authData.user.id,
-          email: authData.user.email,
-          role: profile.role,
-        },
-      };
+  if (!password) {
+    return { user: null, reason: 'no_password', message: 'Password wajib diisi.' };
+  }
+
+  try {
+    const response = await fetch('/api/login-user', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role, identifier, password }),
+    });
+    const body = await response.json();
+
+    if (!response.ok) {
+      return { user: null, reason: 'auth_failed', message: body.error || 'Autentikasi gagal.' };
     }
 
-    if (profile.password && profile.password === password) {
-      return {
-        user: profile,
-        reason: "LEGACY_FALLBACK",
-        message: "Login berhasil menggunakan akun legacy.",
-      };
+    if (body.session) {
+      const { error: sessionError } = await supabase.auth.setSession(body.session);
+      if (sessionError) throw sessionError;
     }
 
-    return {
-      user: null,
-      reason: "INVALID_PASSWORD",
-      message: "Password salah.",
-    };
-  } catch (error) {
-    console.error("signInWithRoleCredentials error:", error);
-    return {
-      user: null,
-      reason: "AUTH_ERROR",
-      message: "Terjadi kesalahan autentikasi. Silakan hubungi admin.",
-    };
+    return { user: body.user };
+  } catch (err) {
+    console.error('signInWithRoleCredentials error:', err);
+    return { user: null, reason: 'exception', message: err?.message || 'Terjadi kesalahan saat mencoba login.' };
   }
 }

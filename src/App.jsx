@@ -15,6 +15,16 @@ function App() {
   });
 
   useEffect(() => {
+    const getSavedUser = () => {
+      try {
+        const savedUser = localStorage.getItem("user");
+        return savedUser ? JSON.parse(savedUser) : null;
+      } catch (error) {
+        console.error("Gagal membaca profil user tersimpan:", error);
+        return null;
+      }
+    };
+
     const syncSession = async () => {
       const {
         data: { session },
@@ -24,12 +34,13 @@ function App() {
         const { data: profile } = await supabase
           .from("users")
           .select("*")
-          .eq("id", session.user.id)
+          .eq("auth_id", session.user.id)
           .maybeSingle();
 
+        const savedUser = getSavedUser();
         const nextUser = profile
-          ? { ...profile, email: session.user.email }
-          : { id: session.user.id, email: session.user.email };
+          ? { ...savedUser, ...profile, email: session.user.email }
+          : { ...savedUser, id: session.user.id, email: session.user.email };
 
         localStorage.setItem("user", JSON.stringify(nextUser));
         setUser(nextUser);
@@ -64,12 +75,13 @@ function App() {
       const { data: profile } = await supabase
         .from("users")
         .select("*")
-        .eq("id", session.user.id)
+        .eq("auth_id", session.user.id)
         .maybeSingle();
 
+      const savedUser = getSavedUser();
       const nextUser = profile
-        ? { ...profile, email: session.user.email }
-        : { id: session.user.id, email: session.user.email };
+        ? { ...savedUser, ...profile, email: session.user.email }
+        : { ...savedUser, id: session.user.id, email: session.user.email };
 
       localStorage.setItem("user", JSON.stringify(nextUser));
       setUser(nextUser);

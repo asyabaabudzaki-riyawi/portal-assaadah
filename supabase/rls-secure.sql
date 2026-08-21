@@ -1,12 +1,10 @@
 -- Supabase secure auth + RLS setup for admin / ustadz / wali roles
 -- 1) Pastikan tabel public.users memiliki kolom berikut:
---    id uuid primary key references auth.users(id) on delete cascade,
---    email text unique,
---    username text unique,
+--    id bigint primary key,
+--    auth_id uuid unique references auth.users(id) on delete cascade,
 --    nomor_wa text,
 --    role text not null check (role in ('admin','ustadz','wali')),
 --    nama text,
---    aktif boolean not null default true,
 --    created_at timestamptz not null default now()
 
 create extension if not exists pgcrypto;
@@ -20,9 +18,8 @@ as $$
   select exists (
     select 1
     from public.users u
-    where u.id = auth.uid()
+    where u.auth_id = auth.uid()
       and u.role = expected_role
-      and u.aktif = true
   );
 $$;
 
@@ -33,21 +30,17 @@ security definer
 set search_path = public
 as $$
 begin
-  insert into public.users (id, email, username, nama, role, aktif)
+  insert into public.users (auth_id, nomor_wa, nama, role)
   values (
     new.id,
-    new.email,
-    coalesce(new.raw_user_meta_data ->> 'username', null),
-    coalesce(new.raw_user_meta_data ->> 'nama', split_part(new.email, '@', 1)),
-    coalesce(new.raw_user_meta_data ->> 'role', 'wali'),
-    true
+    new.raw_user_meta_data ->> 'nomor_wa',
+    coalesce(new.raw_user_meta_data ->> 'nama', 'User'),
+    coalesce(new.raw_user_meta_data ->> 'role', 'wali')
   )
-  on conflict (id) do update
-    set email = excluded.email,
-        username = excluded.username,
+  on conflict (auth_id) do update
+    set nomor_wa = excluded.nomor_wa,
         nama = excluded.nama,
-        role = excluded.role,
-        aktif = true;
+        role = excluded.role;
 
   return new;
 end;
@@ -64,7 +57,7 @@ create policy "users_select_own_or_admin"
 on public.users
 for select
 using (
-  auth.uid() = id
+  auth.uid() = auth_id
   or public.has_role('admin')
 );
 
@@ -72,7 +65,7 @@ create policy "users_insert_self_or_admin"
 on public.users
 for insert
 with check (
-  auth.uid() = id
+  auth.uid() = auth_id
   or public.has_role('admin')
 );
 
@@ -80,11 +73,11 @@ create policy "users_update_own_or_admin"
 on public.users
 for update
 using (
-  auth.uid() = id
+  auth.uid() = auth_id
   or public.has_role('admin')
 )
 with check (
-  auth.uid() = id
+  auth.uid() = auth_id
   or public.has_role('admin')
 );
 

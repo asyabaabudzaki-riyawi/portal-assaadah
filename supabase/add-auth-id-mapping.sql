@@ -70,16 +70,18 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  -- Try to update an existing users row by matching common identifiers
+  -- Match the existing profile using fields present in the current schema.
   UPDATE public.users
   SET auth_id = NEW.id
-  WHERE (
-    email IS NOT NULL AND email = NEW.email
-  ) OR (
-    username IS NOT NULL AND username = (NEW.raw_user_meta_data ->> 'username')
-  ) OR (
-    nomor_wa IS NOT NULL AND nomor_wa = (NEW.raw_user_meta_data ->> 'nomor_wa')
-  );
+  WHERE nomor_wa IS NOT NULL
+    AND regexp_replace(nomor_wa, '\D', '', 'g') =
+        regexp_replace(coalesce(NEW.raw_user_meta_data ->> 'nomor_wa', ''), '\D', '', 'g');
+
+  UPDATE public.users
+  SET auth_id = NEW.id
+  WHERE auth_id IS NULL
+    AND nama IS NOT NULL
+    AND nama = (NEW.raw_user_meta_data ->> 'nama');
 
   -- No INSERT performed here to keep non-destructive behavior; if you prefer to insert a profile automatically,
   -- consider adding an INSERT fallback but review carefully to avoid duplicates.
