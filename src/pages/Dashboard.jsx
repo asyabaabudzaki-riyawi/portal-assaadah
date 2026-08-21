@@ -65,7 +65,10 @@ function Dashboard({ user, setUser }) {
     hafalan: "",
     pembelajaran: "",
     catatan: "",
+    nilai_kelancaran_hafalan: "",
+    nilai_kelancaran_bacaan: "",
   });
+  const [selectedChildId, setSelectedChildId] = useState("");
 
   const isAdmin = user?.role === "admin";
   const isUstadz = user?.role === "ustadz";
@@ -80,8 +83,11 @@ function Dashboard({ user, setUser }) {
   const visibleReports = useMemo(() => {
     if (isAdmin) return reports;
     const ids = new Set(visibleSantri.map((item) => String(item.id)));
-    return reports.filter((item) => ids.has(String(item.santri_id)));
-  }, [isAdmin, reports, visibleSantri]);
+    return reports.filter((item) => {
+      const isVisible = ids.has(String(item.santri_id));
+      return isVisible && (!isWali || !selectedChildId || String(item.santri_id) === String(selectedChildId));
+    });
+  }, [isAdmin, isWali, reports, selectedChildId, visibleSantri]);
   const reportCharts = useMemo(() => {
     const attendanceCount = ["Hadir", "Izin", "Sakit", "Alpa"].map((status) => ({
       label: status,
@@ -346,6 +352,8 @@ function Dashboard({ user, setUser }) {
       hafalan: reportForm.hafalan,
       pembelajaran: reportForm.pembelajaran,
       catatan: reportForm.catatan,
+      nilai_kelancaran_hafalan: reportForm.nilai_kelancaran_hafalan || null,
+      nilai_kelancaran_bacaan: reportForm.nilai_kelancaran_bacaan || null,
     };
     const [reportResult, attendanceResult] = await Promise.all([
       supabase.from("laporan").insert(payload),
@@ -361,7 +369,7 @@ function Dashboard({ user, setUser }) {
       setError(reportResult.error?.message || attendanceResult.error?.message || "Gagal menyimpan laporan.");
     } else {
       setNotice("Kehadiran dan laporan pembelajaran berhasil disimpan.");
-      setReportForm({ ...reportForm, hafalan: "", pembelajaran: "", catatan: "" });
+      setReportForm({ ...reportForm, hafalan: "", pembelajaran: "", catatan: "", nilai_kelancaran_hafalan: "", nilai_kelancaran_bacaan: "" });
       loadData();
     }
     setSaving(false);
@@ -460,7 +468,7 @@ function Dashboard({ user, setUser }) {
                   ) : (
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {visibleSantri.map((item) => (
-                        <div key={item.id} className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-4">
+                        <button key={item.id} type="button" onClick={() => { setSelectedChildId(String(item.id)); setActiveTab("reports"); }} className="w-full rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md">
                           <div className="flex items-start gap-3">
                             <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-600 font-bold text-white">
                               {String(item.nama || "?").slice(0, 1).toUpperCase()}
@@ -474,7 +482,7 @@ function Dashboard({ user, setUser }) {
                             <p><span className="font-semibold text-slate-800">Kelas:</span> {classList(item.program_kelas).join(", ") || item.kelas || "-"}</p>
                             <p><span className="font-semibold text-slate-800">Ustadz:</span> {userName(item.ustadz_id)}</p>
                           </div>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   )}
@@ -623,6 +631,10 @@ function Dashboard({ user, setUser }) {
                     <option>Hadir</option><option>Izin</option><option>Sakit</option><option>Alpa</option>
                   </select>
                   <input value={reportForm.hafalan} onChange={(event) => setReportForm({ ...reportForm, hafalan: event.target.value })} placeholder="Hafalan hari ini" className="rounded-xl border p-3" />
+                  {reportForm.santri_id && santri.find((item) => String(item.id) === String(reportForm.santri_id))?.program !== "Aisar" && (
+                    <input type="number" min="0" max="100" value={reportForm.nilai_kelancaran_hafalan} onChange={(event) => setReportForm({ ...reportForm, nilai_kelancaran_hafalan: event.target.value })} placeholder="Nilai kelancaran hafalan (0-100)" className="rounded-xl border p-3" />
+                  )}
+                  <input type="number" min="0" max="100" value={reportForm.nilai_kelancaran_bacaan} onChange={(event) => setReportForm({ ...reportForm, nilai_kelancaran_bacaan: event.target.value })} placeholder="Nilai kelancaran bacaan (0-100)" className="rounded-xl border p-3" />
                   <textarea value={reportForm.pembelajaran} onChange={(event) => setReportForm({ ...reportForm, pembelajaran: event.target.value })} placeholder="Materi pembelajaran" rows="2" className="rounded-xl border p-3" />
                   <textarea value={reportForm.catatan} onChange={(event) => setReportForm({ ...reportForm, catatan: event.target.value })} placeholder="Catatan untuk wali" rows="2" className="rounded-xl border p-3" />
                 </div>
@@ -631,6 +643,24 @@ function Dashboard({ user, setUser }) {
             )}
             <div className="rounded-3xl bg-white p-5 shadow-sm">
               <h2 className="mb-4 text-xl font-bold">{isWali ? "Laporan Santri Terhubung" : "Riwayat Laporan"}</h2>
+              {isWali && visibleSantri.length > 0 && (
+                <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <label htmlFor="child-report-filter" className="text-sm font-semibold text-slate-700">
+                    Pilih anak:
+                  </label>
+                  <select
+                    id="child-report-filter"
+                    value={selectedChildId}
+                    onChange={(event) => setSelectedChildId(event.target.value)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500"
+                  >
+                    <option value="">Semua anak</option>
+                    {visibleSantri.map((item) => (
+                      <option key={item.id} value={item.id}>{item.nama}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="space-y-3">
                 {visibleReports.length === 0 && <p className="text-sm text-slate-500">Belum ada laporan.</p>}
                 {visibleReports.map((item) => {
@@ -639,6 +669,8 @@ function Dashboard({ user, setUser }) {
                     <div className="flex flex-wrap justify-between gap-2"><b>{child?.nama || item.nama || "Santri"}</b><span className="text-sm text-slate-500">{item.tanggal}</span></div>
                     <p className="mt-2 text-sm"><b>Kehadiran:</b> {item.kehadiran || item.status || "-"}</p>
                     <p className="text-sm"><b>Hafalan:</b> {item.hafalan || "-"}</p>
+                    {item.nilai_kelancaran_hafalan !== null && item.nilai_kelancaran_hafalan !== undefined && <p className="text-sm"><b>Nilai kelancaran hafalan:</b> {item.nilai_kelancaran_hafalan}</p>}
+                    {item.nilai_kelancaran_bacaan !== null && item.nilai_kelancaran_bacaan !== undefined && <p className="text-sm"><b>Nilai kelancaran bacaan:</b> {item.nilai_kelancaran_bacaan}</p>}
                     <p className="text-sm"><b>Pembelajaran:</b> {item.pembelajaran || "-"}</p>
                     {item.catatan && <p className="mt-2 text-sm text-slate-600">{item.catatan}</p>}
                   </article>;

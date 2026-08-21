@@ -9,6 +9,8 @@ create table if not exists public.laporan (
   tanggal date not null default current_date,
   kehadiran text not null default 'Hadir',
   hafalan text,
+  nilai_kelancaran_hafalan numeric check (nilai_kelancaran_hafalan between 0 and 100),
+  nilai_kelancaran_bacaan numeric check (nilai_kelancaran_bacaan between 0 and 100),
   pembelajaran text,
   catatan text,
   created_at timestamptz not null default now()
@@ -23,6 +25,9 @@ create table if not exists public.kehadiran (
   catatan text,
   created_at timestamptz not null default now()
 );
+
+alter table public.laporan add column if not exists nilai_kelancaran_hafalan numeric check (nilai_kelancaran_hafalan between 0 and 100);
+alter table public.laporan add column if not exists nilai_kelancaran_bacaan numeric check (nilai_kelancaran_bacaan between 0 and 100);
 
 alter table public.laporan enable row level security;
 alter table public.kehadiran enable row level security;
