@@ -441,6 +441,45 @@ function Dashboard({ user, setUser }) {
               ))}
             </div>
             <div className="grid gap-5 lg:grid-cols-2">
+              {isWali && (
+                <div className="rounded-3xl bg-white p-5 shadow-sm lg:col-span-2">
+                  <div className="mb-4 flex items-center justify-between">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-600">Keluarga</p>
+                      <h2 className="text-xl font-bold text-slate-900">Anak yang Terhubung</h2>
+                      <p className="text-sm text-slate-500">Daftar anak yang terhubung dengan akun wali ini.</p>
+                    </div>
+                    <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-bold text-emerald-700">
+                      {visibleSantri.length} anak
+                    </span>
+                  </div>
+                  {visibleSantri.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-sm text-slate-500">
+                      Belum ada data anak yang terhubung.
+                    </div>
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {visibleSantri.map((item) => (
+                        <div key={item.id} className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-4">
+                          <div className="flex items-start gap-3">
+                            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-600 font-bold text-white">
+                              {String(item.nama || "?").slice(0, 1).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <h3 className="truncate font-bold text-slate-900">{item.nama}</h3>
+                              <p className="mt-1 text-sm text-slate-600">{item.program || "Al-Quran"}</p>
+                            </div>
+                          </div>
+                          <div className="mt-4 space-y-2 text-sm text-slate-600">
+                            <p><span className="font-semibold text-slate-800">Kelas:</span> {classList(item.program_kelas).join(", ") || item.kelas || "-"}</p>
+                            <p><span className="font-semibold text-slate-800">Ustadz:</span> {userName(item.ustadz_id)}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="rounded-3xl bg-white p-5 shadow-sm">
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="text-lg font-bold">Santri per Kelas</h2>
