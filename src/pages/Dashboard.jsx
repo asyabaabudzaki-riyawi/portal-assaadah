@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 
 const CLASS_OPTIONS = [
@@ -83,12 +83,20 @@ function Dashboard({ user, setUser }) {
     return reports.filter((item) => ids.has(String(item.santri_id)));
   }, [isAdmin, reports, visibleSantri]);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setError("");
+    const currentId = identity(user);
+    const santriQuery = isAdmin
+      ? supabase.from("santri").select("*").order("nama", { ascending: true })
+      : isUstadz
+        ? supabase.from("santri").select("*").eq("ustadz_id", currentId).order("nama", { ascending: true })
+        : supabase.from("santri").select("*").eq("wali_id", currentId).order("nama", { ascending: true });
     const [usersResult, santriResult, reportsResult, attendanceResult] = await Promise.all([
-      supabase.from("users").select("*").order("nama", { ascending: true }),
-      supabase.from("santri").select("*").order("nama", { ascending: true }),
+      isAdmin
+        ? supabase.from("users").select("*").order("nama", { ascending: true })
+        : Promise.resolve({ data: [], error: null }),
+      santriQuery,
       supabase.from("laporan").select("*").order("tanggal", { ascending: false }),
       supabase.from("kehadiran").select("*").order("tanggal", { ascending: false }),
     ]);
@@ -103,7 +111,7 @@ function Dashboard({ user, setUser }) {
       setAttendance(attendanceResult.data || []);
     }
     setLoading(false);
-  };
+  }, [isAdmin, isUstadz, user]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -111,7 +119,7 @@ function Dashboard({ user, setUser }) {
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [loadData]);
 
   const teachers = useMemo(
     () => users.filter((item) => item.role === "ustadz" && item.aktif !== false),
@@ -357,7 +365,9 @@ function Dashboard({ user, setUser }) {
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 px-4 py-4 backdrop-blur sm:px-6">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.25em] text-emerald-600">Admin Control Center</p>
+            <p className="text-xs font-bold uppercase tracking-[0.25em] text-emerald-600">
+              {isAdmin ? "Admin Control Center" : isUstadz ? "Ruang Ustadz" : "Ruang Wali Santri"}
+            </p>
             <h1 className="text-2xl font-bold text-slate-950">Rumah As-Sa&apos;adah</h1>
           </div>
           <div className="flex items-center gap-2">
@@ -392,13 +402,19 @@ function Dashboard({ user, setUser }) {
         {activeTab === "overview" && (
           <section className="space-y-5">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                ["Total Akun", users.length, "bg-sky-50 text-sky-700"],
-                ["Ustadz", teachers.length, "bg-violet-50 text-violet-700"],
-                ["Wali Santri", guardians.length, "bg-amber-50 text-amber-700"],
-                ["Total Santri", santri.length, "bg-emerald-50 text-emerald-700"],
-                ["Kehadiran Tercatat", attendance.length, "bg-cyan-50 text-cyan-700"],
-              ].map(([label, value, color]) => (
+              {(isAdmin
+                ? [
+                    ["Total Akun", users.length, "bg-sky-50 text-sky-700"],
+                    ["Ustadz", teachers.length, "bg-violet-50 text-violet-700"],
+                    ["Wali Santri", guardians.length, "bg-amber-50 text-amber-700"],
+                    ["Total Santri", santri.length, "bg-emerald-50 text-emerald-700"],
+                    ["Kehadiran Tercatat", attendance.length, "bg-cyan-50 text-cyan-700"],
+                  ]
+                : [
+                    ["Santri Terhubung", visibleSantri.length, "bg-emerald-50 text-emerald-700"],
+                    ["Laporan Tersedia", visibleReports.length, "bg-cyan-50 text-cyan-700"],
+                  ]
+              ).map(([label, value, color]) => (
                 <div key={label} className={`rounded-2xl border border-white p-4 shadow-sm ${color}`}>
                   <p className="text-sm font-medium">{label}</p>
                   <p className="mt-2 text-3xl font-bold">{value}</p>
@@ -413,20 +429,29 @@ function Dashboard({ user, setUser }) {
                 </div>
                 <div className="space-y-3">
                   {classes.map((kelas) => {
-                    const total = santri.filter((item) => item.kelas === kelas).length;
+                    const total = visibleSantri.filter((item) => item.kelas === kelas).length;
                     return <div key={kelas} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm"><span>{kelas}</span><b>{total}</b></div>;
                   })}
                 </div>
               </div>
-              <div className="rounded-3xl bg-gradient-to-br from-emerald-700 to-teal-600 p-6 text-white shadow-lg">
-                <p className="text-sm uppercase tracking-widest text-emerald-100">Akses admin</p>
-                <h2 className="mt-2 text-2xl font-bold">Semua data dalam satu panel</h2>
-                <p className="mt-2 text-sm text-emerald-50">Buat akun, kelola santri, atur kelas, dan hubungkan ustadz serta wali tanpa berpindah halaman.</p>
-                <div className="mt-5 flex flex-wrap gap-2">
-                  <button onClick={() => openCreateUser("ustadz")} className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-emerald-700">+ Ustadz</button>
-                  <button onClick={openCreateSantri} className="rounded-xl bg-white/15 px-3 py-2 text-sm font-semibold text-white ring-1 ring-white/30">+ Santri</button>
+              {isAdmin ? (
+                <div className="rounded-3xl bg-gradient-to-br from-emerald-700 to-teal-600 p-6 text-white shadow-lg">
+                  <p className="text-sm uppercase tracking-widest text-emerald-100">Akses admin</p>
+                  <h2 className="mt-2 text-2xl font-bold">Semua data dalam satu panel</h2>
+                  <p className="mt-2 text-sm text-emerald-50">Buat akun, kelola santri, atur kelas, dan hubungkan ustadz serta wali tanpa berpindah halaman.</p>
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    <button onClick={() => openCreateUser("ustadz")} className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-emerald-700">+ Ustadz</button>
+                    <button onClick={openCreateSantri} className="rounded-xl bg-white/15 px-3 py-2 text-sm font-semibold text-white ring-1 ring-white/30">+ Santri</button>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="rounded-3xl bg-gradient-to-br from-emerald-700 to-teal-600 p-6 text-white shadow-lg">
+                  <p className="text-sm uppercase tracking-widest text-emerald-100">Ruang {isWali ? "Wali Santri" : "Ustadz"}</p>
+                  <h2 className="mt-2 text-2xl font-bold">Laporan santri Anda</h2>
+                  <p className="mt-2 text-sm text-emerald-50">Hanya data santri yang terhubung dengan akun ini yang ditampilkan.</p>
+                  <button onClick={() => setActiveTab("reports")} className="mt-5 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-emerald-700">Buka Laporan</button>
+                </div>
+              )}
             </div>
           </section>
         )}
@@ -481,6 +506,9 @@ function Dashboard({ user, setUser }) {
 
         {activeTab === "reports" && (
           <section className="space-y-5">
+            <button onClick={() => setActiveTab("overview")} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              ← Kembali ke Dashboard
+            </button>
             {!isWali && (
               <form onSubmit={saveReport} className="rounded-3xl bg-white p-5 shadow-sm">
                 <h2 className="text-xl font-bold">Input Kehadiran & Laporan</h2>
