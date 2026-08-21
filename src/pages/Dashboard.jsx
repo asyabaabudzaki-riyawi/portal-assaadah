@@ -60,7 +60,6 @@ function Dashboard({ user, setUser }) {
   const [classFilter, setClassFilter] = useState("Semua Kelas");
 
   const isAdmin = user?.role === "admin";
-  const adminId = identity(user);
 
   const loadData = async () => {
     setLoading(true);
@@ -252,7 +251,7 @@ function Dashboard({ user, setUser }) {
       };
       const query = editingSantri
         ? supabase.from("santri").update(payload).eq("id", editingSantri.id)
-        : supabase.from("santri").insert({ ...payload, created_by: adminId });
+        : supabase.from("santri").insert(payload);
       const { error: saveError } = await query;
       if (saveError) throw saveError;
       setShowSantriForm(false);

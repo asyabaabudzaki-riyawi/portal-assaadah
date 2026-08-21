@@ -4,6 +4,7 @@
 alter table public.users add column if not exists auth_id uuid unique references auth.users(id) on delete cascade;
 alter table public.users add column if not exists kelas_ajar text[] not null default '{}';
 alter table public.users add column if not exists aktif boolean not null default true;
+alter table public.users alter column nomor_wa drop not null;
 
 alter table public.santri add column if not exists wali_id uuid references auth.users(id) on delete set null;
 alter table public.santri add column if not exists ustadz_id uuid references auth.users(id) on delete set null;

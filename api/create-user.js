@@ -62,27 +62,35 @@ export default async function handler(req, res) {
       },
     });
 
-    // If email not provided, generate a placeholder email so Supabase Auth can create a user.
+    // Wali accounts use Supabase phone Auth; other roles keep an internal email.
     const identifierPart = (username || nomorWa || nama || 'user')
       .toString()
       .trim()
       .replace(/\s+/g, '_')
-      .replace(/[^a-zA-Z0-9_\-\.]/g, '')
+      .replace(/[^a-zA-Z0-9_.-]/g, '')
       .toLowerCase();
 
+    const normalizedPhone =
+      nomorWa && nomorWa.startsWith('+')
+        ? nomorWa
+        : nomorWa?.startsWith('0')
+          ? `+62${nomorWa.slice(1)}`
+          : nomorWa;
     const emailToUse = email || `${role}.${identifierPart}.${Date.now()}@noemail.local`;
-
-    const { data: createdUser, error: createUserError } = await supabase.auth.admin.createUser({
-      email: emailToUse,
+    const authPayload = {
       password,
-      email_confirm: true,
+      ...(role === 'wali'
+        ? { phone: normalizedPhone, phone_confirm: true }
+        : { email: emailToUse, email_confirm: true }),
       user_metadata: {
         nama,
         role,
         username: role === 'wali' ? null : username,
         nomor_wa: role === 'wali' ? nomorWa : null,
       },
-    });
+    };
+    const { data: createdUser, error: createUserError } =
+      await supabase.auth.admin.createUser(authPayload);
 
     if (createUserError) {
       return res.status(400).json({ error: createUserError.message });
@@ -91,80 +99,66 @@ export default async function handler(req, res) {
     // Try to find or create a profile in the users table without assuming its schema.
     // Many projects rely on the auth trigger to create the users row; attempt to detect it first.
     try {
-      // 1) Try to fetch by id (some schemas expect uuid id). Wrap in try/catch because type mismatches may throw.
+      // Link the profile to the Auth UUID; public.users.id is an independent int8 key.
       let existing = null;
       try {
-        const sel = await supabase.from('users').select('*').eq('id', createdUser.user.id).maybeSingle();
+        const sel = await supabase.from('users').select('*').eq('auth_id', createdUser.user.id).maybeSingle();
         if (!sel.error) existing = sel.data;
-      } catch (e) {
+      } catch {
         // ignore selection error (likely type mismatch)
         existing = null;
       }
 
-      // 2) If not found, try fetch by email if possible
       if (!existing) {
-        try {
-          const selByEmail = await supabase.from('users').select('*').eq('email', emailToUse).maybeSingle();
-          if (!selByEmail.error) existing = selByEmail.data;
-        } catch (e) {
-          existing = null;
-        }
+        const matchColumn = role === 'wali' ? 'nomor_wa' : 'nama';
+        const matchValue = role === 'wali' ? nomorWa : nama;
+        const sel = await supabase
+          .from('users')
+          .select('*')
+          .eq(matchColumn, matchValue)
+          .maybeSingle();
+        if (!sel.error) existing = sel.data;
       }
 
-      // 3) If still not found, try insert without specifying id (let DB assign). Build payload only with likely columns.
+      if (existing) {
+        const { error: mappingError } = await supabase
+          .from('users')
+          .update({ auth_id: createdUser.user.id })
+          .eq('id', existing.id);
+        if (mappingError) throw mappingError;
+      }
+
+      // Insert only columns from the existing profile schema.
       if (!existing) {
-        const insertPayload = { nama, role };
+        const insertPayload = {
+          nama,
+          role,
+          auth_id: createdUser.user.id,
+        };
         if (username) insertPayload.username = username;
-        if (nomorWa) insertPayload.nomor_wa = nomorWa;
-        // include email only if caller explicitly provided one
-        if (rawEmail) insertPayload.email = emailToUse;
-
-        let inserted = false;
-
-        try {
-          const ins = await supabase.from('users').insert([insertPayload]);
-          if (!ins.error) inserted = true;
-        } catch (e) {
-          // ignore
+        // Older schemas incorrectly require nomor_wa for every role. Use the
+        // username only as a compatibility value until the SQL migration is run.
+        if (nomorWa) {
+          insertPayload.nomor_wa = nomorWa;
+        } else if (role !== 'wali' && username) {
+          insertPayload.nomor_wa = username;
         }
-
-        // If insert failed due to schema expecting a different auth id column (e.g., id is bigint), try common auth-id columns
-        if (!inserted) {
-          const authCols = ['auth_id', 'auth_user_id', 'user_id', 'uid'];
-          for (const col of authCols) {
-            const payloadWithAuth = { ...insertPayload, [col]: createdUser.user.id };
-            try {
-              const ins2 = await supabase.from('users').insert([payloadWithAuth]);
-              if (!ins2.error) {
-                inserted = true;
-                break;
-              }
-            } catch (e) {
-              // ignore and try next
-            }
-          }
-        }
-
-        // Final fallback: try minimal payload (nama, role) without any extra columns
-        if (!inserted) {
-          try {
-            const ins3 = await supabase.from('users').insert([{ nama, role }]);
-            if (!ins3.error) inserted = true;
-          } catch (e) {
-            // ignore
-          }
-        }
+        const { error: insertError } = await supabase
+          .from('users')
+          .insert([insertPayload]);
+        if (insertError) throw insertError;
       }
     } catch (profileFlowErr) {
-      console.warn('Non-fatal: users table sync issue:', profileFlowErr.message || profileFlowErr);
-      // do not fail the whole request because of users table issues
+      console.error('users profile mapping failed:', profileFlowErr);
+      throw profileFlowErr;
     }
 
     return res.status(200).json({
       success: true,
       user: {
         id: createdUser.user.id,
-        email: emailToUse,
+        email: createdUser.user.email || null,
+        phone: createdUser.user.phone || normalizedPhone || null,
         nama,
         role,
       },
