@@ -5,6 +5,9 @@ alter table public.users add column if not exists auth_id uuid unique references
 alter table public.users add column if not exists kelas_ajar text[] not null default '{}';
 alter table public.users add column if not exists aktif boolean not null default true;
 alter table public.users alter column nomor_wa drop not null;
+-- Password is managed by Supabase Auth. Keep the legacy column only for
+-- backwards compatibility and never write plaintext passwords to it.
+alter table public.users alter column password drop not null;
 
 alter table public.santri add column if not exists wali_id uuid references auth.users(id) on delete set null;
 alter table public.santri add column if not exists ustadz_id uuid references auth.users(id) on delete set null;

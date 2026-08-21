@@ -166,6 +166,12 @@ export default async function handler(req, res) {
   } catch (error) {
     console.error('create-user API error:', error);
     const detail = error instanceof Error ? error.message : 'Terjadi kesalahan server saat membuat user.';
+    if (detail.includes('users') && detail.includes('password') && detail.includes('not-null')) {
+      return res.status(500).json({
+        error:
+          'Skema Supabase masih mewajibkan users.password. Jalankan supabase/admin-access.sql agar password dikelola Supabase Auth.',
+      });
+    }
     return res.status(500).json({ error: detail });
   }
 }
