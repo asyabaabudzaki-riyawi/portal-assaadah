@@ -388,45 +388,69 @@ function Dashboard({ user, setUser }) {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-800">
-      <header className="sticky top-0 z-20 border-b border-emerald-900/20 bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 px-4 py-4 text-white shadow-lg shadow-emerald-950/10 sm:px-6">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="portal-shell text-slate-800">
+      <div className="portal-surface grid overflow-hidden lg:grid-cols-[260px_minmax(0,1fr)]">
+        <aside className="portal-sidebar flex min-h-[220px] flex-col justify-between p-5 lg:min-h-screen">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.25em] text-amber-200">
-              {isAdmin ? "Admin Control Center" : isUstadz ? "Ruang Ustadz" : "Ruang Wali Santri"}
-            </p>
-            <h1 className="text-2xl font-bold">Rumah As-Sa&apos;adah</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="hidden text-sm text-emerald-100 sm:inline">{user?.nama || "Administrator"}</span>
-            <button onClick={logout} className="rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/20">
-              Logout
-            </button>
-          </div>
-        </div>
-      </header>
+            <div className="mb-6 flex items-center gap-3">
+              <div className="grid h-12 w-12 place-items-center rounded-2xl bg-white/10 text-lg font-extrabold text-amber-300 ring-1 ring-white/10">
+                RA
+              </div>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-100/80">Portal</p>
+                <h2 className="text-xl font-bold text-white">Assa&apos;adah</h2>
+              </div>
+            </div>
 
-      <main className="mx-auto max-w-7xl space-y-5 p-3 sm:p-6">
-        {(error || notice) && (
-          <div className={`rounded-2xl border px-4 py-3 text-sm ${error ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>
-            {error || notice}
-            <button className="float-right font-bold" onClick={() => { setError(""); setNotice(""); }}>×</button>
+            <nav className="space-y-2">
+              {tabs.map(([key, label]) => (
+                <button
+                  key={key}
+                  onClick={() => setActiveTab(key)}
+                  className={`flex w-full items-center justify-between rounded-2xl px-3 py-3 text-left text-sm font-semibold transition ${activeTab === key ? "bg-white text-emerald-900 shadow-lg shadow-emerald-950/10" : "text-emerald-50/80 hover:bg-white/5 hover:text-white"}`}
+                >
+                  <span>{label}</span>
+                  <span className={`h-2.5 w-2.5 rounded-full ${activeTab === key ? "bg-emerald-600" : "bg-white/30"}`} />
+                </button>
+              ))}
+            </nav>
           </div>
-        )}
 
-        <nav className="grid grid-cols-2 gap-2 rounded-2xl bg-white p-2 shadow-sm sm:flex sm:flex-wrap">
-          {tabs.map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setActiveTab(key)}
-              className={`rounded-xl px-3 py-2 text-sm font-semibold transition sm:px-4 ${activeTab === key ? "bg-emerald-600 text-white shadow" : "text-slate-600 hover:bg-slate-100"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
+          <div className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-sm">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-100/75">Akun</p>
+            <p className="mt-2 text-lg font-bold text-white">{user?.nama || "Administrator"}</p>
+            <p className="mt-1 text-xs capitalize text-emerald-100/80">{user?.role || "admin"}</p>
+          </div>
+        </aside>
 
-        {activeTab === "overview" && (
+        <main className="bg-slate-50/70 p-4 sm:p-6">
+          <header className="mb-6 rounded-[28px] border border-emerald-100 bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-800 p-4 text-white shadow-lg shadow-emerald-950/10 sm:p-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-amber-200">
+                  {isAdmin ? "Admin Control Center" : isUstadz ? "Ruang Ustadz" : "Ruang Wali Santri"}
+                </p>
+                <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">Selamat Datang di Rumah As-Sa&apos;adah</h1>
+              </div>
+              <div className="flex items-center gap-2 self-start sm:self-auto">
+                <button className="rounded-full border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-emerald-50 hover:bg-white/15">
+                  🔔 Notifikasi
+                </button>
+                <button onClick={logout} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-emerald-900 shadow-sm transition hover:bg-emerald-50">
+                  Logout
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {(error || notice) && (
+            <div className={`mb-5 rounded-2xl border px-4 py-3 text-sm ${error ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>
+              {error || notice}
+              <button className="float-right font-bold" onClick={() => { setError(""); setNotice(""); }}>×</button>
+            </div>
+          )}
+
+          {activeTab === "overview" && (
           <section className="space-y-5">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {(isAdmin
@@ -442,15 +466,15 @@ function Dashboard({ user, setUser }) {
                     ["Laporan Tersedia", visibleReports.length, "bg-cyan-50 text-cyan-700"],
                   ]
               ).map(([label, value, color]) => (
-                <div key={label} className={`rounded-2xl border border-white p-4 shadow-sm ${color}`}>
-                  <p className="text-sm font-medium">{label}</p>
-                  <p className="mt-2 text-3xl font-bold">{value}</p>
+                <div key={label} className={`portal-stat p-4 ${color}`}>
+                  <p className="relative text-sm font-medium">{label}</p>
+                  <p className="relative mt-3 text-3xl font-extrabold">{value}</p>
                 </div>
               ))}
             </div>
             <div className="grid gap-5 lg:grid-cols-2">
               {isWali && (
-                <div className="rounded-3xl bg-white p-5 shadow-sm lg:col-span-2">
+                <div className="portal-card p-5 lg:col-span-2">
                   <div className="mb-4 flex items-center justify-between">
                     <div>
                       <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-600">Keluarga</p>
@@ -682,6 +706,7 @@ function Dashboard({ user, setUser }) {
 
         {loading && <p className="text-center text-sm text-slate-500">Memuat data...</p>}
       </main>
+    </div>
 
       {showUserForm && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-3">

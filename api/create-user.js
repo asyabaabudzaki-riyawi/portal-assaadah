@@ -19,6 +19,7 @@ export default async function handler(req, res) {
     const email = rawEmail ? String(rawEmail).trim() : '';
     const password = String(body.password || '').trim();
     const nama = String(body.nama || '').trim();
+    const namaSantri = String(body.nama_santri || body.namaSantri || '').trim();
     const role = String(body.role || '').trim();
     const username = String(body.username || '').trim();
     const nomorWa = String(body.nomor_wa || '').trim();
@@ -43,6 +44,10 @@ export default async function handler(req, res) {
 
     if (role === 'wali' && !nomorWa) {
       return res.status(400).json({ error: 'Nomor WhatsApp wajib diisi untuk wali.' });
+    }
+
+    if (role === 'wali' && !namaSantri) {
+      return res.status(400).json({ error: 'Nama santri wajib diisi untuk registrasi wali baru.' });
     }
 
     const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -129,7 +134,8 @@ export default async function handler(req, res) {
       }
 
       // Insert only columns from the existing profile schema.
-      if (!existing) {
+      let profileRow = existing;
+      if (!profileRow) {
         const insertPayload = {
           nama,
           role,
@@ -143,10 +149,30 @@ export default async function handler(req, res) {
         } else if (role !== 'wali' && username) {
           insertPayload.nomor_wa = username;
         }
-        const { error: insertError } = await supabase
+        const { data: inserted, error: insertError } = await supabase
           .from('users')
-          .insert([insertPayload]);
+          .insert([insertPayload])
+          .select()
+          .single();
         if (insertError) throw insertError;
+        profileRow = inserted;
+      }
+
+      if (role === 'wali' && namaSantri && profileRow?.id) {
+        const santriPayload = {
+          nama: namaSantri,
+          wali_id: profileRow.id,
+          kelas: 'Tahsin',
+          alamat: 'Belum diisi',
+          program: 'Al-Quran',
+          program_kelas: ['Tahsin'],
+        };
+
+        try {
+          await supabase.from('santri').insert([santriPayload]);
+        } catch {
+          // Ignore if the legacy schema doesn't yet support all optional columns.
+        }
       }
     } catch (profileFlowErr) {
       console.error('users profile mapping failed:', profileFlowErr);

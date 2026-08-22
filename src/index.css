@@ -1,11 +1,22 @@
+@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 
 :root {
-  font-family: Inter, "Segoe UI", sans-serif;
+  --primary: #0f766e;
+  --primary-dark: #115e59;
+  --secondary: #166534;
+  --gold: #d4af37;
+  --bg: #f8fafc;
+  --card: #ffffff;
+  --text: #1e293b;
+  --muted: #64748b;
+  --stroke: rgba(15, 23, 42, 0.08);
+  --shadow-soft: 0 20px 48px rgba(15, 118, 110, 0.08);
+  font-family: "Poppins", "Segoe UI", sans-serif;
   line-height: 1.5;
   font-weight: 400;
-  color: #0f172a;
-  background: #f8fafc;
+  color: var(--text);
+  background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -21,9 +32,24 @@ body {
   min-width: 320px;
   overflow-x: hidden;
   background:
-    radial-gradient(circle at top left, rgba(16, 185, 129, 0.12), transparent 30%),
-    radial-gradient(circle at bottom right, rgba(251, 191, 36, 0.12), transparent 25%),
-    #f8fafc;
+    radial-gradient(circle at top left, rgba(15, 118, 110, 0.12), transparent 25%),
+    radial-gradient(circle at bottom right, rgba(212, 175, 55, 0.1), transparent 18%),
+    linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  color: var(--text);
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.16;
+  background-image:
+    linear-gradient(rgba(15, 118, 110, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 118, 110, 0.08) 1px, transparent 1px),
+    radial-gradient(circle at center, rgba(212, 175, 55, 0.15), transparent 55%);
+  background-size: 32px 32px, 32px 32px, 100% 100%;
+  mask-image: radial-gradient(circle at center, black 35%, transparent 90%);
 }
 
 * {
@@ -34,4 +60,92 @@ button,
 input,
 select {
   font: inherit;
+}
+
+.portal-shell {
+  position: relative;
+  min-height: 100vh;
+  padding: 20px;
+}
+
+.portal-surface {
+  position: relative;
+  max-width: 1400px;
+  margin: 0 auto;
+  border: 1px solid var(--stroke);
+  border-radius: 32px;
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+}
+
+.portal-sidebar {
+  background: linear-gradient(180deg, #0f172a 0%, #0f766e 100%);
+  color: #e2f8f3;
+}
+
+.portal-card {
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 18px 38px rgba(15, 23, 42, 0.05);
+}
+
+.portal-stat {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid rgba(15, 118, 110, 0.08);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(240, 253, 250, 0.92) 100%);
+  box-shadow: 0 12px 26px rgba(15, 118, 110, 0.08);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.portal-stat:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 20px 32px rgba(15, 118, 110, 0.12);
+}
+
+.portal-stat::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 90px;
+  height: 90px;
+  background: rgba(15, 118, 110, 0.08);
+  border-radius: 0 0 100% 0;
+}
+
+.portal-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.portal-table thead th {
+  background: #f8fafc;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.portal-table tbody tr {
+  transition: background 0.2s ease;
+}
+
+.portal-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+@media (max-width: 1024px) {
+  .portal-shell {
+    padding: 12px;
+  }
 }
