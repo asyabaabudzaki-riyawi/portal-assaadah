@@ -147,31 +147,31 @@ function Login({ setUser }) {
   return (
     <div className="min-h-screen p-4 sm:p-6">
       <div className="mx-auto grid max-w-6xl overflow-hidden rounded-[32px] border border-emerald-100 bg-white/80 shadow-[0_30px_80px_rgba(15,23,42,0.08)] backdrop-blur-sm lg:grid-cols-[1.2fr_0.8fr]">
-        <div className="relative hidden overflow-hidden bg-gradient-to-br from-emerald-950 via-teal-900 to-emerald-800 p-8 text-white lg:flex lg:flex-col lg:justify-between">
+        <div className="relative overflow-hidden bg-gradient-to-br from-emerald-950 via-teal-900 to-emerald-800 p-5 text-white sm:p-6 lg:flex lg:flex-col lg:justify-between lg:p-8">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(212,175,55,0.22),transparent_25%),radial-gradient(circle_at_bottom_left,_rgba(255,255,255,0.08),transparent_30%)]" />
           <div className="relative z-10">
-            <div className="mb-6 inline-flex items-center gap-3 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.25em] text-emerald-100">
+            <div className="mb-4 inline-flex items-center gap-3 rounded-full border border-white/20 bg-white/10 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-100 sm:mb-6 sm:px-4 sm:text-xs">
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-300" />
               Portal Pendidikan Islam
             </div>
-            <h1 className="max-w-md text-4xl font-extrabold leading-tight">Ahlan wa Sahlan</h1>
-            <p className="mt-3 max-w-md text-lg font-medium text-emerald-100">Selamat Datang</p>
-            <p className="mt-5 max-w-lg text-sm leading-7 text-emerald-50/80">
+            <h1 className="max-w-md text-3xl font-extrabold leading-tight sm:text-4xl">Ahlan wa Sahlan</h1>
+            <p className="mt-3 max-w-md text-base font-medium text-emerald-100 sm:text-lg">Selamat Datang</p>
+            <p className="mt-4 max-w-lg text-sm leading-6 text-emerald-50/80 sm:mt-5 sm:leading-7">
               Menyiapkan Generasi Qurani, Berakhlak dan Berprestasi.
             </p>
           </div>
 
-          <div className="relative z-10 space-y-4">
-            <div className="space-y-3 rounded-2xl border border-white/15 bg-white/5 p-4 backdrop-blur-sm">
+          <div className="relative z-10 mt-5 space-y-4 sm:mt-6 lg:mt-0">
+            <div className="space-y-3 rounded-2xl border border-white/15 bg-white/5 p-4 backdrop-blur-sm sm:p-5">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-200">Visi</p>
-                <p className="mt-2 text-sm leading-6 text-emerald-50">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-200 sm:text-[11px]">Visi</p>
+                <p className="mt-2 text-sm leading-6 text-emerald-50 sm:text-[15px]">
                   Menciptakan generasi yang dapat membaca Al-Qur&apos;an dengan baik dan memiliki hafalan Al-Qur&apos;an.
                 </p>
               </div>
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-200">Misi</p>
-                <ul className="mt-2 space-y-2 text-sm leading-6 text-emerald-50/90">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-200 sm:text-[11px]">Misi</p>
+                <ul className="mt-2 space-y-2 text-sm leading-6 text-emerald-50/90 sm:text-[15px]">
                   <li>• Mengajarkan peserta didik membaca Al-Qur&apos;an sesuai dengan tajwid yang benar.</li>
                   <li>• Memberikan hafalan surat-surat pendek.</li>
                   <li>• Memberikan hafalan doa-doa harian.</li>

@@ -390,7 +390,7 @@ function Dashboard({ user, setUser }) {
   return (
     <div className="portal-shell text-slate-800">
       <div className="portal-surface grid overflow-hidden lg:grid-cols-[260px_minmax(0,1fr)]">
-        <aside className="portal-sidebar flex min-h-[220px] flex-col justify-between p-5 lg:min-h-screen">
+        <aside className="portal-sidebar hidden min-h-[220px] flex-col justify-between p-5 lg:flex lg:min-h-screen">
           <div>
             <div className="mb-6 flex items-center gap-3">
               <div className="grid h-12 w-12 place-items-center rounded-2xl bg-white/10 text-lg font-extrabold text-amber-300 ring-1 ring-white/10">
@@ -423,25 +423,37 @@ function Dashboard({ user, setUser }) {
           </div>
         </aside>
 
-        <main className="bg-slate-50/70 p-4 sm:p-6">
-          <header className="mb-6 rounded-[28px] border border-emerald-100 bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-800 p-4 text-white shadow-lg shadow-emerald-950/10 sm:p-6">
+        <main className="bg-slate-50/70 p-3 sm:p-6">
+          <header className="mb-6 rounded-[24px] border border-emerald-100 bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-800 p-4 text-white shadow-lg shadow-emerald-950/10 sm:rounded-[28px] sm:p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-amber-200">
+                <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-amber-200 sm:text-[11px]">
                   {isAdmin ? "Admin Control Center" : isUstadz ? "Ruang Ustadz" : "Ruang Wali Santri"}
                 </p>
-                <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">Selamat Datang di Rumah As-Sa&apos;adah</h1>
+                <h1 className="mt-2 text-xl font-extrabold sm:text-2xl lg:text-3xl">Selamat Datang di Rumah As-Sa&apos;adah</h1>
               </div>
               <div className="flex items-center gap-2 self-start sm:self-auto">
-                <button className="rounded-full border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-emerald-50 hover:bg-white/15">
+                <button className="rounded-full border border-white/20 bg-white/10 px-3 py-2 text-[10px] font-semibold text-emerald-50 hover:bg-white/15 sm:text-xs">
                   🔔 Notifikasi
                 </button>
-                <button onClick={logout} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-emerald-900 shadow-sm transition hover:bg-emerald-50">
+                <button onClick={logout} className="rounded-full bg-white px-3 py-2 text-xs font-semibold text-emerald-900 shadow-sm transition hover:bg-emerald-50 sm:px-4 sm:text-sm">
                   Logout
                 </button>
               </div>
             </div>
           </header>
+
+          <nav className="mb-5 grid grid-cols-2 gap-2 rounded-2xl bg-white p-2 shadow-sm lg:hidden">
+            {tabs.map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => setActiveTab(key)}
+                className={`rounded-xl px-3 py-2 text-center text-xs font-semibold transition ${activeTab === key ? "bg-emerald-600 text-white shadow" : "text-slate-600 hover:bg-slate-100"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
 
           {(error || notice) && (
             <div className={`mb-5 rounded-2xl border px-4 py-3 text-sm ${error ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>
@@ -452,7 +464,7 @@ function Dashboard({ user, setUser }) {
 
           {activeTab === "overview" && (
           <section className="space-y-5">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {(isAdmin
                 ? [
                     ["Total Akun", users.length, "bg-sky-50 text-sky-700"],
@@ -467,21 +479,21 @@ function Dashboard({ user, setUser }) {
                   ]
               ).map(([label, value, color]) => (
                 <div key={label} className={`portal-stat p-4 ${color}`}>
-                  <p className="relative text-sm font-medium">{label}</p>
-                  <p className="relative mt-3 text-3xl font-extrabold">{value}</p>
+                  <p className="relative text-xs font-medium sm:text-sm">{label}</p>
+                  <p className="relative mt-3 text-2xl font-extrabold sm:text-3xl">{value}</p>
                 </div>
               ))}
             </div>
             <div className="grid gap-5 lg:grid-cols-2">
               {isWali && (
-                <div className="portal-card p-5 lg:col-span-2">
-                  <div className="mb-4 flex items-center justify-between">
+                <div className="portal-card p-4 sm:p-5 lg:col-span-2">
+                  <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-600">Keluarga</p>
-                      <h2 className="text-xl font-bold text-slate-900">Anak yang Terhubung</h2>
+                      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-600 sm:text-xs">Keluarga</p>
+                      <h2 className="text-lg font-bold text-slate-900 sm:text-xl">Anak yang Terhubung</h2>
                       <p className="text-sm text-slate-500">Daftar anak yang terhubung dengan akun wali ini.</p>
                     </div>
-                    <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-bold text-emerald-700">
+                    <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-700 sm:text-sm">
                       {visibleSantri.length} anak
                     </span>
                   </div>
