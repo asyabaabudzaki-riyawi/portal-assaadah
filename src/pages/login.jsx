@@ -162,17 +162,22 @@ function Login({ setUser }) {
           </div>
 
           <div className="relative z-10 space-y-4">
-            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-3">
-              {[
-                ["1.2K+", "Santri"],
-                ["48", "Ustadz"],
-                ["96%", "Kehadiran"],
-              ].map(([value, label]) => (
-                <div key={label} className="rounded-2xl border border-white/15 bg-white/5 p-4 text-center backdrop-blur-sm">
-                  <p className="text-2xl font-bold text-white">{value}</p>
-                  <p className="text-[11px] uppercase tracking-[0.2em] text-emerald-100/80">{label}</p>
-                </div>
-              ))}
+            <div className="space-y-3 rounded-2xl border border-white/15 bg-white/5 p-4 backdrop-blur-sm">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-200">Visi</p>
+                <p className="mt-2 text-sm leading-6 text-emerald-50">
+                  Menciptakan generasi yang dapat membaca Al-Qur&apos;an dengan baik dan memiliki hafalan Al-Qur&apos;an.
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-200">Misi</p>
+                <ul className="mt-2 space-y-2 text-sm leading-6 text-emerald-50/90">
+                  <li>• Mengajarkan peserta didik membaca Al-Qur&apos;an sesuai dengan tajwid yang benar.</li>
+                  <li>• Memberikan hafalan surat-surat pendek.</li>
+                  <li>• Memberikan hafalan doa-doa harian.</li>
+                  <li>• Mengajarkan membaca dan menulis.</li>
+                </ul>
+              </div>
             </div>
           </div>
         </div>
