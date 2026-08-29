@@ -4,12 +4,17 @@ import { supabase } from "../lib/supabase";
 function Santri() {
   const [santri, setSantri] = useState([]);
   const [nama, setNama] = useState("");
-  const [kelas, setKelas] = useState("");
+  const [kelas, setKelas] = useState("Aisar");
   const [alamat, setAlamat] = useState("");
 
   useEffect(() => {
     loadData();
   }, []);
+
+  const sortByNamaAsc = (a, b) =>
+    String(a?.nama ?? "").localeCompare(String(b?.nama ?? ""), "id", {
+      sensitivity: "base",
+    });
 
   async function loadData() {
     const { data, error } = await supabase
@@ -21,7 +26,7 @@ function Santri() {
       return;
     }
 
-    setSantri(data || []);
+    setSantri((data || []).slice().sort(sortByNamaAsc));
   }
 
   async function tambahSantri(e) {
@@ -44,7 +49,7 @@ function Santri() {
     }
 
     setNama("");
-    setKelas("");
+    setKelas("Aisar");
     setAlamat("");
 
     loadData();
@@ -68,13 +73,14 @@ function Santri() {
           className="border p-2 mb-2 w-full"
         />
 
-        <input
-          type="text"
-          placeholder="Kelas"
+        <select
           value={kelas}
           onChange={(e) => setKelas(e.target.value)}
           className="border p-2 mb-2 w-full"
-        />
+        >
+          <option value="Aisar">Aisar</option>
+          <option value="Al-Quran">Al-Quran</option>
+        </select>
 
         <input
           type="text"

@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { supabase } from "./lib/supabase";
 import Login from "./pages/login";
 import Dashboard from "./pages/Dashboard";
+import ReportDetailPage from "./pages/ReportDetailPage";
+import ReportPage from "./pages/ReportPage";
 
 function App() {
   const [user, setUser] = useState(() => {
@@ -78,10 +81,29 @@ function App() {
     return () => subscription.unsubscribe();
   }, []);
 
-  return user ? (
-    <Dashboard user={user} setUser={setUser} />
-  ) : (
-    <Login setUser={setUser} />
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Navigate to={user ? "/dashboard" : "/login"} replace />} />
+        <Route
+          path="/login"
+          element={user ? <Navigate to="/dashboard" replace /> : <Login setUser={setUser} />}
+        />
+        <Route
+          path="/dashboard"
+          element={user ? <Dashboard user={user} setUser={setUser} /> : <Navigate to="/login" replace />}
+        />
+        <Route
+          path="/laporan"
+          element={user ? <ReportPage user={user} setUser={setUser} /> : <Navigate to="/login" replace />}
+        />
+        <Route
+          path="/laporan/:id"
+          element={user ? <ReportDetailPage user={user} setUser={setUser} /> : <Navigate to="/login" replace />}
+        />
+        <Route path="*" element={<Navigate to={user ? "/dashboard" : "/login"} replace />} />
+      </Routes>
+    </BrowserRouter>
   );
 }
 
