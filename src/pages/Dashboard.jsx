@@ -1,4 +1,6 @@
 ﻿import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { generateHafalanPdf } from "../lib/reportPdf";
 import { supabase } from "../lib/supabase";
 
 const monthlyData = [42, 56, 51, 68, 74, 72, 84, 88, 81, 90, 94, 97];
@@ -60,6 +62,12 @@ function normalizeClassName(value) {
     .replace(/\s+/g, " ");
 }
 
+function sortByNamaAsc(a, b) {
+  return String(a?.nama ?? "").localeCompare(String(b?.nama ?? ""), "id", {
+    sensitivity: "base",
+  });
+}
+
 function getTeacherClasses(user) {
   const values = [
     user?.kelas_ajar,
@@ -77,10 +85,52 @@ function getTeacherClasses(user) {
 }
 
 function Dashboard({ user, setUser }) {
+  const navigate = useNavigate();
   const [santri, setSantri] = useState([]);
   const [hafalan, setHafalan] = useState([]);
   const [loadingHafalan, setLoadingHafalan] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [activePage, setActivePage] = useState("Dashboard");
+
+  const isReportApproved = (item) => {
+    const normalizedStatus = String(
+      item?.status ?? item?.target ?? item?.approval ?? ""
+    )
+      .trim()
+      .toLowerCase();
+
+    return (
+      ["selesai", "disetujui", "approved", "acc", "accepted"].includes(
+        normalizedStatus
+      ) || Number(item?.progress ?? 0) >= 100
+    );
+  };
+
+  const canDownloadReport = (item) => {
+    if (user?.role === "admin" || user?.role === "ustadz") return true;
+    if (user?.role === "wali") return isReportApproved(item);
+    return false;
+  };
+
+  const handleDownloadReport = (item) => {
+    if (!canDownloadReport(item)) return;
+
+    const santriDetail = santri.find(
+      (entry) => normalizeClassName(entry.nama) === normalizeClassName(item.nama)
+    );
+
+    generateHafalanPdf({
+      santriName: item.nama,
+      kelas: santriDetail?.kelas || "-",
+      surah: item.surah,
+      ayat: item.ayat,
+      totalAyat: item.totalAyat,
+      progress: item.progress,
+      target: item.target,
+      tanggal: item.tanggal,
+      ustadzName: user?.nama || "Ustadz Penanggung Jawab",
+    });
+  };
 
   useEffect(() => {
     async function loadSantri() {
@@ -91,7 +141,7 @@ function Dashboard({ user, setUser }) {
         return;
       }
 
-      setSantri(data || []);
+      setSantri((data || []).slice().sort(sortByNamaAsc));
     }
 
     async function loadHafalan() {
@@ -126,6 +176,7 @@ function Dashboard({ user, setUser }) {
               totalAyat,
               progress,
               target,
+              status: target,
               warna: getStatusColor(target),
               tanggal: item.tanggal ?? item.updated_at ?? new Date().toISOString(),
             };
@@ -152,17 +203,19 @@ function Dashboard({ user, setUser }) {
 
     if (!teacherClasses.length) return santri;
 
-    return santri.filter((item) => {
-      const itemClass = normalizeClassName(item.kelas);
-      return teacherClasses.some((kelas) => {
-        const normalizedKelas = normalizeClassName(kelas);
-        return (
-          itemClass === normalizedKelas ||
-          itemClass.includes(normalizedKelas) ||
-          normalizedKelas.includes(itemClass)
-        );
-      });
-    });
+    return [...santri]
+      .filter((item) => {
+        const itemClass = normalizeClassName(item.kelas);
+        return teacherClasses.some((kelas) => {
+          const normalizedKelas = normalizeClassName(kelas);
+          return (
+            itemClass === normalizedKelas ||
+            itemClass.includes(normalizedKelas) ||
+            normalizedKelas.includes(itemClass)
+          );
+        });
+      })
+      .sort(sortByNamaAsc);
   }, [santri, teacherClasses, user]);
 
   const visibleHafalan = useMemo(() => {
@@ -172,13 +225,15 @@ function Dashboard({ user, setUser }) {
       visibleSantri.map((item) => normalizeClassName(item.nama))
     );
 
-    return hafalan.filter((item) => {
-      const itemName = normalizeClassName(item.nama);
-      return (
-        visibleNames.has(itemName) ||
-        visibleSantri.some((santriItem) => santriItem.id === item.id)
-      );
-    });
+    return [...hafalan]
+      .filter((item) => {
+        const itemName = normalizeClassName(item.nama);
+        return (
+          visibleNames.has(itemName) ||
+          visibleSantri.some((santriItem) => santriItem.id === item.id)
+        );
+      })
+      .sort(sortByNamaAsc);
   }, [hafalan, user, visibleSantri]);
 
   const totalSelesai = useMemo(
@@ -227,7 +282,7 @@ function Dashboard({ user, setUser }) {
   const [showAddSantri, setShowAddSantri] = useState(false);
   const [newSantriForm, setNewSantriForm] = useState({
     nama: "",
-    kelas: "",
+    kelas: "Aisar",
     alamat: "",
   });
 
@@ -240,7 +295,7 @@ function Dashboard({ user, setUser }) {
 
   const refreshSantri = async () => {
     const { data, error } = await supabase.from("santri").select("*");
-    if (!error) setSantri(data || []);
+    if (!error) setSantri((data || []).slice().sort(sortByNamaAsc));
   };
 
   const handleAddSantri = async (e) => {
@@ -351,7 +406,7 @@ function Dashboard({ user, setUser }) {
               </div>
 
               <div>
-                <p className="text-[10px] uppercase tracking-[0.25em] text-slate-400">
+                <p className="text-[0.625rem] uppercase tracking-[0.25em] text-slate-400">
                   Admin Panel
                 </p>
                 <h2 className="text-xl font-bold">Rumah As-Sa'adah</h2>
@@ -380,9 +435,23 @@ function Dashboard({ user, setUser }) {
           ].map((item, index) => (
             <button
               key={item}
+              type="button"
+              onClick={() => {
+                if (item === "Dashboard") {
+                  navigate("/dashboard");
+                  setActivePage("Dashboard");
+                  return;
+                }
+                if (item === "Laporan") {
+                  navigate("/laporan");
+                  setActivePage("Laporan");
+                  return;
+                }
+                setActivePage(item);
+              }}
               className={[
                 "w-full flex items-center justify-between rounded-xl px-4 py-3 text-left font-medium transition",
-                index === 0
+                activePage === item
                   ? "bg-emerald-500/20 text-emerald-200"
                   : "text-slate-300 hover:bg-slate-800",
               ].join(" ")}
@@ -391,6 +460,17 @@ function Dashboard({ user, setUser }) {
               <span className="text-xs">0{index + 1}</span>
             </button>
           ))}
+
+          <button
+            type="button"
+            onClick={() => {
+              navigate("/laporan");
+              setActivePage("Laporan");
+            }}
+            className="mt-2 w-full rounded-xl bg-emerald-600 px-4 py-3 text-left font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+          >
+            Buka Laporan
+          </button>
         </nav>
 
         <div className="p-4 border-t border-slate-700">
@@ -442,72 +522,169 @@ function Dashboard({ user, setUser }) {
         </header>
 
         <main className="p-6 space-y-6">
-          {showAddSantri && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-              <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-xl font-bold text-slate-800">Tambah Santri Baru</h3>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddSantri(false)}
-                    className="text-slate-500 hover:text-slate-700"
-                  >
-                    ✕
-                  </button>
+          {activePage === "Laporan" ? (
+            <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5">
+              <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm uppercase tracking-[0.25em] text-slate-500">
+                    Laporan Hafalan
+                  </p>
+                  <h3 className="mt-2 text-2xl font-bold text-slate-800">
+                    Riwayat Laporan Santri
+                  </h3>
                 </div>
-
-                <form onSubmit={handleAddSantri} className="space-y-4">
-                  <input
-                    type="text"
-                    value={newSantriForm.nama}
-                    onChange={(e) =>
-                      setNewSantriForm((prev) => ({ ...prev, nama: e.target.value }))
-                    }
-                    placeholder="Nama santri"
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-emerald-500"
-                  />
-
-                  <input
-                    type="text"
-                    value={newSantriForm.kelas}
-                    onChange={(e) =>
-                      setNewSantriForm((prev) => ({ ...prev, kelas: e.target.value }))
-                    }
-                    placeholder="Kelas"
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-emerald-500"
-                  />
-
-                  <input
-                    type="text"
-                    value={newSantriForm.alamat}
-                    onChange={(e) =>
-                      setNewSantriForm((prev) => ({ ...prev, alamat: e.target.value }))
-                    }
-                    placeholder="Alamat"
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-emerald-500"
-                  />
-
-                  <div className="flex justify-end gap-3 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowAddSantri(false)}
-                      className="border border-slate-300 px-4 py-2 rounded-xl text-slate-700"
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="submit"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl"
-                    >
-                      Simpan
-                    </button>
-                  </div>
-                </form>
+                <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">
+                  {user?.role === "wali" ? "Mode Wali Santri" : "Mode " + (user?.role || "Admin")}
+                </span>
               </div>
-            </div>
-          )}
 
-          <section className="rounded-3xl bg-gradient-to-r from-emerald-600 via-green-600 to-teal-600 p-6 text-white shadow-lg">
+              <div className="table-scroll-panel">
+                <table className="w-full min-w-[680px] text-left border-collapse">
+                  <thead className="bg-slate-100 text-slate-700">
+                    <tr>
+                      <th className="p-3 font-semibold">Nama</th>
+                      <th className="p-3 font-semibold">Kelas</th>
+                      <th className="p-3 font-semibold">Surah</th>
+                      <th className="p-3 font-semibold">Target</th>
+                      <th className="p-3 font-semibold">Progress</th>
+                      <th className="p-3 font-semibold">Tanggal</th>
+                      <th className="p-3 font-semibold text-right">Download</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {(user?.role === "ustadz" ? visibleHafalan : hafalan).map((item) => {
+                      const santriDetail = santri.find(
+                        (entry) => normalizeClassName(entry.nama) === normalizeClassName(item.nama)
+                      );
+                      const readyForDownload = canDownloadReport(item);
+
+                      return (
+                        <tr key={item.id} className="border-t border-slate-200 align-top">
+                          <td className="p-3 font-medium text-slate-700">{item.nama}</td>
+                          <td className="p-3 text-slate-600">
+                            {santriDetail?.kelas || "-"}
+                          </td>
+                          <td className="p-3 text-slate-600">{item.surah}</td>
+                          <td className="p-3">
+                            <span
+                              className={[
+                                "inline-flex rounded-full px-2.5 py-1 text-xs font-semibold",
+                                item.target === "Selesai"
+                                  ? "bg-green-100 text-green-700"
+                                  : item.target === "Proses"
+                                    ? "bg-yellow-100 text-yellow-700"
+                                    : "bg-blue-100 text-blue-700",
+                              ].join(" ")}
+                            >
+                              {item.target}
+                            </span>
+                          </td>
+                          <td className="p-3 min-w-[140px]">
+                            <div className="flex items-center gap-2">
+                              <div className="h-2.5 w-24 overflow-hidden rounded-full bg-slate-200">
+                                <div
+                                  className="h-full rounded-full bg-linear-to-r from-emerald-500 to-green-500"
+                                  style={{ width: `${item.progress}%` }}
+                                />
+                              </div>
+                              <span className="text-sm font-medium">{item.progress}%</span>
+                            </div>
+                          </td>
+                          <td className="p-3 text-slate-600">
+                            {item.tanggal ? new Date(item.tanggal).toLocaleDateString("id-ID") : "-"}
+                          </td>
+                          <td className="p-3 text-right">
+                            {user?.role === "wali" && !readyForDownload ? (
+                              <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                                Belum Selesai
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadReport(item)}
+                                className="rounded-xl bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+                              >
+                                Download PDF
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : (
+            <>
+              {showAddSantri && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+                  <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-xl font-bold text-slate-800">Tambah Santri Baru</h3>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddSantri(false)}
+                        className="text-slate-500 hover:text-slate-700"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    <form onSubmit={handleAddSantri} className="space-y-4">
+                      <input
+                        type="text"
+                        value={newSantriForm.nama}
+                        onChange={(e) =>
+                          setNewSantriForm((prev) => ({ ...prev, nama: e.target.value }))
+                        }
+                        placeholder="Nama santri"
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-emerald-500"
+                      />
+
+                      <select
+                        value={newSantriForm.kelas}
+                        onChange={(e) =>
+                          setNewSantriForm((prev) => ({ ...prev, kelas: e.target.value }))
+                        }
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-emerald-500"
+                      >
+                        <option value="Aisar">Aisar</option>
+                        <option value="Al-Quran">Al-Quran</option>
+                      </select>
+
+                      <input
+                        type="text"
+                        value={newSantriForm.alamat}
+                        onChange={(e) =>
+                          setNewSantriForm((prev) => ({ ...prev, alamat: e.target.value }))
+                        }
+                        placeholder="Alamat"
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-emerald-500"
+                      />
+
+                      <div className="flex justify-end gap-3 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowAddSantri(false)}
+                          className="border border-slate-300 px-4 py-2 rounded-xl text-slate-700"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="submit"
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl"
+                        >
+                          Simpan
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
+
+              <section className="rounded-3xl bg-linear-to-r from-emerald-600 via-green-600 to-teal-600 p-6 text-white shadow-lg">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
               <div>
                 <p className="text-sm uppercase tracking-[0.25em] text-emerald-100">
@@ -606,7 +783,7 @@ function Dashboard({ user, setUser }) {
                   <div key={index} className="flex-1 flex flex-col items-center gap-2">
                     <div className="w-full flex justify-center items-end h-40">
                       <div
-                        className="w-full rounded-t-2xl bg-gradient-to-t from-emerald-600 to-green-400"
+                        className="w-full rounded-t-2xl bg-linear-to-t from-emerald-600 to-green-400"
                         style={{ height: `${value}%` }}
                       />
                     </div>
@@ -643,7 +820,7 @@ function Dashboard({ user, setUser }) {
                     </div>
                     <div className="h-2.5 bg-slate-200 rounded-full overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-500"
+                        className="h-full rounded-full bg-linear-to-r from-sky-500 to-emerald-500"
                         style={{ width: `${value}%` }}
                       />
                     </div>
@@ -665,7 +842,7 @@ function Dashboard({ user, setUser }) {
               </button>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="table-scroll-panel">
               <table className="w-full text-left border-collapse">
                 <thead className="bg-slate-100 text-slate-700">
                   <tr>
@@ -675,6 +852,7 @@ function Dashboard({ user, setUser }) {
                     <th className="p-3 font-semibold">Target</th>
                     <th className="p-3 font-semibold">Progress</th>
                     <th className="p-3 font-semibold">Tanggal</th>
+                    <th className="p-3 font-semibold">Laporan</th>
                   </tr>
                 </thead>
 
@@ -735,7 +913,7 @@ function Dashboard({ user, setUser }) {
                         <div className="flex items-center gap-2">
                           <div className="w-28 h-2.5 bg-slate-200 rounded-full overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-green-500"
+                              className="h-full rounded-full bg-linear-to-r from-emerald-500 to-green-500"
                               style={{ width: `${item.progress}%` }}
                             />
                           </div>
@@ -751,6 +929,28 @@ function Dashboard({ user, setUser }) {
                           className="w-full rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-emerald-500"
                         />
                       </td>
+
+                      <td className="p-3 align-top">
+                        {user?.role === "wali" && !canDownloadReport(item) ? (
+                          <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                            Belum Selesai
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadReport(item)}
+                            disabled={!canDownloadReport(item)}
+                            className={[
+                              "w-full rounded-xl px-3 py-2 text-sm font-medium",
+                              canDownloadReport(item)
+                                ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                                : "cursor-not-allowed bg-slate-200 text-slate-500",
+                            ].join(" ")}
+                          >
+                            Download PDF
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -763,7 +963,7 @@ function Dashboard({ user, setUser }) {
               <h3 className="text-xl font-bold text-slate-800">Data Santri</h3>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="table-scroll-panel">
               <table className="w-full text-left">
                 <thead className="bg-slate-100 text-slate-700">
                   <tr>
@@ -876,10 +1076,12 @@ function Dashboard({ user, setUser }) {
               </table>
             </div>
           </section>
-        </main>
-      </div>
-    </div>
-  );
+           </>
+         )}
+       </main>
+     </div>
+   </div>
+ );
 }
 
 export default Dashboard;

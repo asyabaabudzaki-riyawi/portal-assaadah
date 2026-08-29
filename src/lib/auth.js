@@ -1,6 +1,10 @@
-import { supabase } from "./supabase";
+import { supabase, supabaseReady } from "./supabase";
 
 export async function findUserByRoleAndIdentifier({ role, identifier }) {
+  if (!supabaseReady) {
+    return null;
+  }
+
   const normalizedIdentifier = String(identifier || "").trim();
 
   if (!role || !normalizedIdentifier) {
@@ -25,6 +29,14 @@ export async function findUserByRoleAndIdentifier({ role, identifier }) {
 }
 
 export async function signInWithRoleCredentials({ role, identifier, password }) {
+  if (!supabaseReady) {
+    return {
+      user: null,
+      reason: "CONFIG_MISSING",
+      message: "Konfigurasi Supabase belum diisi. Tambahkan VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di file .env.local/.env.",
+    };
+  }
+
   try {
     const profile = await findUserByRoleAndIdentifier({ role, identifier });
 

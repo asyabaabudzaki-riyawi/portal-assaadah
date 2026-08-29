@@ -1,1 +1,71 @@
 @import "tailwindcss";
+
+:root {
+  font-family: Inter, "Segoe UI", sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color: #0f172a;
+  background: #f8fafc;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+html {
+  overflow-x: visible;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-width: 320px;
+  overflow-x: visible;
+  overscroll-behavior-x: contain;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  touch-action: manipulation;
+}
+
+button,
+input,
+select,
+textarea,
+[role="button"] {
+  min-height: 44px;
+}
+
+.table-scroll-panel,
+.mobile-scroll-panel {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+}
+
+.table-scroll-panel > table,
+.mobile-scroll-panel > * {
+  min-width: 640px;
+}
+
+@media (max-width: 640px) {
+  .table-scroll-panel > table,
+  .mobile-scroll-panel > * {
+    min-width: 560px;
+  }
+}
